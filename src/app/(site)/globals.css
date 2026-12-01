@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  :focus-visible {
+    @apply outline outline-[3px] outline-offset-2 outline-primary dark:outline-skyBlue rounded;
+  }
+}
+
+@layer components {
+  /* Buttons: 44px minimum touch target. */
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-transparent px-5 font-semibold no-underline transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-primary text-white hover:brightness-110 dark:bg-skyBlue dark:text-darkmode;
+  }
+  .btn-outline {
+    @apply border-primary text-primary hover:bg-herobg dark:border-skyBlue dark:text-skyBlue dark:hover:bg-darklight;
+  }
+  .btn-ghost {
+    @apply border-border text-primary hover:bg-section dark:border-dark_border dark:text-skyBlue dark:hover:bg-semidark;
+  }
+  .btn-lg {
+    @apply min-h-[52px] px-7 text-lg;
+  }
+  .btn-sm {
+    @apply min-h-[40px] px-4;
+  }
+
+  /* Form fields. */
+  .field {
+    @apply mb-4 flex flex-col gap-1.5;
+  }
+  .field label {
+    @apply text-sm font-semibold;
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    @apply min-h-[44px] w-full rounded-lg border border-border bg-white px-3 py-2 text-midnight_text dark:border-dark_border dark:bg-darkmode dark:text-white;
+  }
+  .field input[aria-invalid="true"],
+  .field textarea[aria-invalid="true"] {
+    @apply border-danger;
+  }
+  .field-error {
+    @apply m-0 text-sm text-danger dark:text-red-300;
+  }
+
+  /* Imported WordPress content (sanitised HTML). */
+  .cms-content {
+    @apply break-words;
+  }
+  .cms-content > * + * {
+    @apply mt-4;
+  }
+  .cms-content h2,
+  .cms-content h3,
+  .cms-content h4 {
+    @apply mt-8 font-semibold leading-snug;
+  }
+  .cms-content h2 {
+    @apply text-2xl;
+  }
+  .cms-content h3 {
+    @apply text-xl;
+  }
+  .cms-content a {
+    @apply text-primary underline underline-offset-2 dark:text-skyBlue;
+  }
+  .cms-content img {
+    @apply my-2 h-auto max-w-full rounded-lg;
+  }
+  .cms-content ul {
+    @apply list-disc pl-6;
+  }
+  .cms-content ol {
+    @apply list-decimal pl-6;
+  }
+  .cms-content iframe {
+    @apply aspect-video w-full rounded-lg border-0;
+  }
+  .cms-content iframe[title="PDF"] {
+    @apply aspect-auto h-[700px] border border-border;
+  }
+  .cms-content table {
+    @apply my-4 block w-full overflow-x-auto border-collapse;
+  }
+  .cms-content th,
+  .cms-content td {
+    @apply border border-border px-3 py-2 text-left align-top dark:border-dark_border;
+  }
+  .cms-content blockquote {
+    @apply border-l-4 border-border pl-4 text-gray dark:border-dark_border;
+  }
+}

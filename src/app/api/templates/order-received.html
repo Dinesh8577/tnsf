@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{heading}}</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background-color: #f4f4f4; }
+    .container { max-width: 600px; margin: 0 auto; padding: 20px; background-color: #ffffff; border-radius: 5px; box-shadow: 0 0 10px rgba(0, 0, 0, 0.1); }
+    h1 { color: #ffffff; background-color: #003366; margin: -20px -20px 20px; padding: 24px 20px; border-radius: 5px 5px 0 0; font-size: 26px; }
+    h2 { color: #003366; font-size: 18px; margin: 24px 0 8px; }
+    p, td, th, address { color: #555555; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #e5e5e5; padding: 10px; text-align: left; vertical-align: top; }
+    .options { font-size: 12px; color: #777777; }
+    address { font-style: normal; border: 1px solid #e5e5e5; padding: 12px; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>{{heading}}</h1>
+    {{#if forShop}}
+    <p>You've received the following order from {{customerName}}:</p>
+    {{else}}
+    <p>Hi {{firstName}},</p>
+    <p>Just to let you know &mdash; we've received your order #{{number}}, and it is now being processed:</p>
+    {{/if}}
+
+    <h2>[Order #{{number}}] ({{date}})</h2>
+    <table>
+      <thead>
+        <tr><th>Product</th><th>Quantity</th><th>Price</th></tr>
+      </thead>
+      <tbody>
+        {{#each items}}
+        <tr>
+          <td>{{name}}{{#if options}}<div class="options">{{options}}</div>{{/if}}</td>
+          <td>{{quantity}}</td>
+          <td>{{total}}</td>
+        </tr>
+        {{/each}}
+      </tbody>
+      <tfoot>
+        <tr><th colspan="2">Subtotal:</th><td>{{subtotal}}</td></tr>
+        <tr><th colspan="2">Payment method:</th><td>{{paymentMethod}}</td></tr>
+        <tr><th colspan="2">Total:</th><td>{{total}}</td></tr>
+        {{#if note}}<tr><th colspan="2">Note:</th><td>{{note}}</td></tr>{{/if}}
+      </tfoot>
+    </table>
+
+    <h2>Billing address</h2>
+    <address>
+      {{#each billingLines}}{{this}}<br>{{/each}}
+    </address>
+
+    {{#unless forShop}}
+    <p>Thanks for using <a href="{{siteUrl}}">{{siteHost}}</a>!</p>
+    {{/unless}}
+  </div>
+</body>
+
+</html>

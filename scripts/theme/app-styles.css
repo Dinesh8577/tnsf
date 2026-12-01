@@ -1,0 +1,148 @@
+/* Styles for pieces the new site builds itself (they replace jQuery sliders on the old site). */
+
+/* Product slider: Best Selling / Best Books */
+.tnsf-slider{position:relative;width:100%}
+.tnsf-slider-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tnsf-slider-track::-webkit-scrollbar{display:none}
+.tnsf-slider-track>.gr-slider-item{flex:0 0 calc(100% / var(--pv-d));scroll-snap-align:start;padding:0 15px;box-sizing:border-box}
+@media (max-width:1023.98px){.tnsf-slider-track>.gr-slider-item{flex-basis:calc(100% / var(--pv-t))}}
+@media (max-width:640px){.tnsf-slider-track>.gr-slider-item{flex-basis:calc(100% / var(--pv-m))}}
+/* Previous / next arrows: shown while the section is hovered or keyboard-focused; touch screens swipe instead. */
+.tnsf-slider-nav{position:absolute;top:50%;z-index:5;width:44px;height:44px;margin-top:-22px;border:0;border-radius:50%;background:#fff;color:var(--title-color,#111);box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s,background-color .2s,color .2s}
+.tnsf-slider-prev{left:4px}
+.tnsf-slider-next{right:4px}
+.tnsf-slider:hover .tnsf-slider-nav,.tnsf-slider:focus-within .tnsf-slider-nav{opacity:.5;visibility:visible}
+.tnsf-slider .tnsf-slider-nav:focus-visible{opacity:1}
+.tnsf-slider-nav:hover,.tnsf-slider-nav:focus-visible{background:var(--base-color);color:#fff}
+.tnsf-slider-nav:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+@media (hover:none){.tnsf-slider-nav{display:none}}
+@media (prefers-reduced-motion:reduce){.tnsf-slider-nav{transition:none}}
+
+/* Best Selling / Best Books cards all the same size (requested change from the live site, where each card grew with its
+   cover and title). Every part has a fixed size, so the cards are equal by construction: a fixed picture box with the
+   cover fitted inside, the category on one line, the title on two, and nothing under the price (the theme keeps room for
+   a stock bar this site does not use). */
+.tnsf-slider-track>.gr-slider-item{display:flex;justify-content:center;align-items:flex-start}
+/* Two-row slider (Best Books): each slide is a column of two cards, with the gap the old two-row grid had. */
+.tnsf-slider-track>.tnsf-slider-col{flex-direction:column;align-items:stretch;gap:30px}
+.tnsf-slider-col>.gr-slider-item{display:flex;justify-content:center}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-item-1{width:100%;max-width:var(--tnsf-card-w,none)}
+/* The picture: 25px from the card's top, left and right edges, filling that width at one fixed height on every card. */
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-item-1 .gr-product-img-label{padding:25px 25px 0}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-img-label .product-img{height:var(--tnsf-card-h,260px);display:flex;align-items:center;justify-content:center}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-img-label .product-img img{width:100%;height:100%;object-fit:cover;object-position:right center;border-radius:4px}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-text-area .product-category{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-item-1 .gr-product-text-area{padding-bottom:16px}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-item-1.has_stock_progress .gr-price-range{margin-bottom:0;padding-bottom:0;border-bottom:0}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-text-area .gr-price-range .product__price{margin-bottom:0}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr_shop_stock_progress{display:none}
+/* The slider scrolls sideways, which also clips anything outside it above and below: leave room for the hover layers,
+   which tilt about 8px outside the card. */
+.tnsf-slider-track{padding:12px 0}
+:is(.gr-product-store-content-2,.gr-product-store-content-3) .gr-product-text-area h3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.35;min-height:calc(2 * 1.35em);padding-bottom:0;margin-bottom:10px}
+/* Product page "Related products": equal cards. Every title gets room for three lines (longer ones end with …), so the
+   price and the card's bottom edge line up across the row. */
+.related ul.products>li.product .product__title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;line-height:1.35;min-height:calc(3 * 1.35em)}
+/* Home page: a small gap between the hero banner and the Best Selling section (the poster block that sat between them
+   was removed in the editor; requested change). */
+.elementor>.e-con:has(.gr-product-store-content-2){margin-top:40px}
+@media (max-width:767.98px){.elementor>.e-con:has(.gr-product-store-content-2){margin-top:24px}}
+/* Product page Reviews tab: the reviews on the left, "Your rating / Your review" on the right; stacked on phones. */
+.woocommerce-Reviews{display:flex;flex-wrap:wrap;gap:30px 4%;align-items:flex-start}
+.woocommerce-Reviews>#comments,.woocommerce-Reviews>#review_form_wrapper{flex:0 0 48%;max-width:48%;float:none;width:auto;margin:0}
+.woocommerce-Reviews>.clear{display:none}
+@media (max-width:767.98px){.woocommerce-Reviews>#comments,.woocommerce-Reviews>#review_form_wrapper{flex-basis:100%;max-width:100%}}
+/* Product cards: the full-card link (.product__link, z-index 2) sat on top of the cart and heart buttons, so clicking them
+   opened the product page. Lift only the buttons above it; the picture and the rest of the card still open the page. */
+.gr-product-item-1 .gr-product-img-label{z-index:auto}
+.gr-product-item-1 .product_btn_grp{z-index:3}
+/* Shop and category cards: the same full-card link covered the wishlist and cart buttons beside the picture. */
+.product-holder .product__action-wrap{z-index:3}
+/* Product cards: a product already in the cart or the wishlist keeps its button showing, filled in the theme colour. */
+.gr-product-item-1 .product_btn_grp a.added,.gr-product-item-1 .product_btn_grp .woosw-btn.woosw-added{opacity:1;visibility:visible;background-color:var(--base-color);color:#fff}
+.gr-product-item-1 .product_btn_grp a.added span,.gr-product-item-1 .product_btn_grp a.added span:before{color:#fff;font-weight:900}
+.gr-product-item-1 .product_btn_grp .woosw-btn.woosw-added:before{font-weight:900;color:#fff}
+/* Product page: the wishlist heart beside "Add to cart", filled when the product is in the wishlist. */
+.variations_button{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.tnsf-single-wishlist .woosw-btn{width:50px;height:50px;cursor:pointer}
+.tnsf-single-wishlist .woosw-btn:before{font-size:18px}
+.tnsf-single-wishlist .woosw-btn:hover,.tnsf-single-wishlist .woosw-btn.woosw-added{background-color:var(--base-color);border-color:var(--base-color);color:#fff}
+.tnsf-single-wishlist .woosw-btn.woosw-added:before{font-weight:900}
+.skip-link{position:absolute;left:-9999px;top:0;background:#fff;padding:8px 14px;z-index:1000}
+.skip-link:focus{left:8px;top:8px}
+
+/* shop archive: thumbnails are square like WordPress's 300x300 crops, also when only the original file exists */
+ul.products li.product .product-holder>img{aspect-ratio:1/1;object-fit:cover;width:100%;height:auto}
+.price_slider .ui-slider-handle{cursor:grab}
+.widget_price_filter .price_slider_amount input[type=text]{display:none}
+.widget_price_filter .price_slider{position:relative;height:6px;margin:12px 8px 24px;background:#ececec;border-radius:3px}
+.widget_price_filter .price_slider .ui-slider-range{position:absolute;top:0;height:100%;background:var(--color-primary,#ffb41b)}
+.widget_price_filter .price_slider .ui-slider-handle{position:absolute;top:-5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--color-primary,#ffb41b);border:0;outline-offset:2px}
+.widget_price_filter .price_slider .ui-slider-handle:focus-visible{outline:3px solid var(--base-color,#003563)}
+.widget_price_filter .price_slider_amount{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.widget_price_filter .price_slider_amount .clear{display:none}
+/* single product gallery */
+.tnsf-gallery{display:flex;gap:25px;align-items:flex-start;opacity:1!important}
+.tnsf-gallery-main{flex:1;min-width:0;border:1px solid #eee;border-radius:3px;overflow:hidden;aspect-ratio:488/572;display:flex;align-items:center;justify-content:center;float:none!important;width:auto!important}
+.tnsf-gallery-main .woocommerce-product-gallery__image{width:100%;height:100%}
+.tnsf-gallery-main .woocommerce-product-gallery__image a{display:flex;width:100%;height:100%;align-items:center;justify-content:center}
+.tnsf-gallery-main img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.tnsf-gallery-thumbs{list-style:none;margin:0;padding:0;width:100px;flex:none;display:flex;flex-direction:column;gap:18px}
+.tnsf-gallery-thumbs li{margin:0;padding:0;width:100px!important;float:none!important}
+.tnsf-gallery-thumbs button{display:block;padding:0;border:1px solid #eee;background:#fff;border-radius:3px;cursor:pointer;width:100px;height:100px;overflow:hidden;opacity:.6}
+.tnsf-gallery-thumbs button.flex-active,.tnsf-gallery-thumbs button:hover{opacity:1}
+.tnsf-gallery-thumbs button:focus-visible{outline:3px solid var(--base-color,#003563);outline-offset:2px}
+.tnsf-gallery-thumbs img{display:block;width:100%;height:100%;object-fit:cover}
+@media (max-width:767.98px){
+  .tnsf-gallery{flex-direction:column;gap:12px}
+  .tnsf-gallery-main{width:100%!important;flex:none;aspect-ratio:auto;max-height:none}
+  .tnsf-gallery-main img{width:100%;height:auto}
+  .tnsf-gallery-thumbs{flex-direction:row;width:auto;gap:12px}
+  .tnsf-gallery-thumbs li,.tnsf-gallery-thumbs button{width:70px!important;height:70px}
+}
+.woocommerce form .form-row .required{visibility:visible}
+/* sections built in the website editor: columns side by side, stacked on phones */
+.tnsf-row{display:flex!important;flex-direction:row!important;flex-wrap:nowrap;gap:24px;align-items:stretch}
+.tnsf-row>.e-con,.tnsf-row>.elementor-element{flex:1 1 0;min-width:0;--width:auto}
+@media (max-width:767.98px){.tnsf-row{flex-direction:column!important}}
+.e-con.tnsf-row>.e-con-inner{display:flex;flex-direction:row;gap:inherit;width:100%}
+@media (max-width:767.98px){.e-con.tnsf-row>.e-con-inner{flex-direction:column}}
+/* Pages created in the website editor have no captured Elementor stylesheet: give them the kit's basics. */
+.tnsf-built{--container-max-width:1290px;font-family:inherit}
+.tnsf-built .e-con{display:flex;flex-direction:column;width:100%;position:relative;box-sizing:border-box}
+.tnsf-built .e-con-boxed>.e-con-inner{width:100%;max-width:min(100%,var(--container-max-width));margin-inline:auto;padding-inline:15px;box-sizing:border-box;display:flex;flex-direction:column}
+.tnsf-built .e-con.e-child{padding-inline:0}
+.tnsf-built .elementor-widget-container{width:100%}
+.tnsf-built .elementor-heading-title{color:var(--tnsf-color,var(--title-color,#121416));line-height:1.2;margin:0 0 .5em}
+.tnsf-built h1.elementor-heading-title{font-size:48px}.tnsf-built h2.elementor-heading-title{font-size:38px}.tnsf-built h3.elementor-heading-title{font-size:30px}
+.tnsf-built h4.elementor-heading-title{font-size:24px}.tnsf-built h5.elementor-heading-title{font-size:20px}.tnsf-built h6.elementor-heading-title{font-size:17px}
+@media (max-width:767.98px){.tnsf-built h1.elementor-heading-title{font-size:34px}.tnsf-built h2.elementor-heading-title{font-size:28px}.tnsf-built h3.elementor-heading-title{font-size:24px}}
+.tnsf-built .elementor-widget-text-editor,.tnsf-built .elementor-icon-box-description,.tnsf-built .elementor-image-box-description{color:var(--tnsf-color,var(--color-default,#5f6871));line-height:1.7}
+.tnsf-built .elementor-widget-text-editor p{margin:0 0 1em}
+.tnsf-built .elementor-button{background-color:var(--base-color,#003563);color:#fff;border-radius:50px;padding:14px 32px;font-weight:600;display:inline-block;text-decoration:none;fill:#fff;line-height:1.2;transition:background-color .2s}
+.tnsf-built .elementor-button:hover{background-color:var(--color-primary,#ffb41b);color:#121416}
+.tnsf-built .elementor-size-xs{padding:8px 18px;font-size:13px}.tnsf-built .elementor-size-md{padding:16px 36px}.tnsf-built .elementor-size-lg{padding:20px 44px;font-size:17px}.tnsf-built .elementor-size-xl{padding:24px 52px;font-size:19px}
+.tnsf-built .elementor-widget-image img,.tnsf-built .elementor-image-box-img img{max-width:100%;height:auto;display:inline-block}
+.tnsf-built .elementor-align-center{text-align:center}.tnsf-built .elementor-align-right{text-align:right}.tnsf-built .elementor-align-left{text-align:left}
+.tnsf-built .elementor-icon-box-wrapper{text-align:center}
+.tnsf-built .elementor-icon-box-icon .elementor-icon{font-size:44px;color:var(--base-color,#003563);display:inline-block;margin-bottom:12px}
+.tnsf-built .elementor-icon-box-title,.tnsf-built .elementor-image-box-title{margin:0 0 8px;font-size:22px;color:var(--tnsf-color,var(--title-color,#121416))}
+.tnsf-built .elementor-image-box-wrapper{text-align:center}
+.tnsf-built .elementor-icon-list-items{list-style:none;padding:0;margin:0}
+.tnsf-built .elementor-icon-list-item{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.tnsf-built .elementor-divider-separator{border-top:1px solid #ddd;display:block}
+.tnsf-built .elementor-widget{margin-bottom:16px}
+.tnsf-built .elementor-widget:last-child{margin-bottom:0}
+.e-con.tnsf-row>.e-con-inner>.e-con,.e-con.tnsf-row>.e-con-inner>.elementor-element{flex:1 1 0;min-width:0}
+.tnsf-built .e-con.tnsf-row>.e-con-inner{flex-direction:row;gap:inherit}
+.tnsf-built .e-con.tnsf-row:not(.e-con-boxed){flex-direction:row}
+@media (max-width:767.98px){.tnsf-built .e-con.tnsf-row>.e-con-inner,.tnsf-built .e-con.tnsf-row:not(.e-con-boxed){flex-direction:column}}
+.tnsf-built .e-con::before,.tnsf-built .e-con::after{display:none!important;content:none!important}
+.tnsf-built .elementor-button .elementor-button-text,.tnsf-built .elementor-button .elementor-button-content-wrapper{color:inherit}
+
+/* Simple pages (edited with the page form): the subtitle under the title bar, and pictures placed left / right / centre. */
+.groser-main-page-wrapper .tnsf-page-subtitle{font-size:20px;line-height:1.5;color:#555;margin:0 0 24px}
+.tnsf-simple-page::after{content:"";display:block;clear:both}
+.tnsf-simple-page img{height:auto;max-width:100%}
+.tnsf-simple-page iframe{max-width:100%;border:0}
+

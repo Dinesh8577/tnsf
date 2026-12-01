@@ -1,0 +1,13 @@
+node_modules
+.next
+# .env
+.env.local
+logs
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# local media and private migration inputs (customer data, uploads): never commit
+/storage/
+/migration/private/
+/.next-claude*/
