@@ -1,0 +1,131 @@
+const express = require("express");
+const router = express.Router();
+const CONSTANT = require("../utils/const");
+const {
+  authenticateUser,
+} = require("../middleware/authentication.js");
+const {
+  createSubscription,
+  updateSubscription,
+  deleteSubscription,
+  listSubscription,
+  modifySubscriptionStatus,
+  getSubscription,
+  getSubscriptionStatusCount,
+  getSubscriptionStatus,
+  getSubscriptionStatusCountByState,
+  getSubscriptionStatusByState,
+  activeSubscriptionCount,
+  upcomingSubscriptionCount,
+  listExpiringSubscriptionCountByNextSixMonths,
+  listExpiringSubscriptionDetailsByNextSixMonths,
+  bulkSubscribe,
+  subscriptionCountsByDistricts,
+  getSubscriptionUserCountsByTopic,
+  updateComplaint,
+  subscriptionWebhook
+} = require("../controller/subscriptionController.js");
+
+router
+  .route("/createSubscription")
+  .post(
+    authenticateUser(CONSTANT.CREATE_ACCESS),
+    createSubscription
+  );
+router
+  .route("/updateSubscription/:id")
+  .put(
+    authenticateUser(CONSTANT.EDIT_ACCESS),
+    updateSubscription
+  );
+router
+  .route("/deleteSubscription/:id")
+  .delete(
+    authenticateUser(CONSTANT.DELETE_ACCESS),
+    deleteSubscription
+  );
+router
+  .route("/listSubscribe")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    listSubscription
+  );
+router
+  .route("/updateSubscriptionStatus")
+  .post(
+    authenticateUser(CONSTANT.APPROVE_ACCESS),
+    modifySubscriptionStatus
+  );
+router.route("/viewSubscription/:id").get(authenticateUser(CONSTANT.VIEW_ACCESS), getSubscription);
+router
+  .route("/getSubscriptionStatusCountByDistrict")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    getSubscriptionStatusCount
+  );
+router
+  .route("/getSubscriptionStatusByDistrict")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    getSubscriptionStatus
+  );
+router.route("/getSubscriptionStatusCountByState").post(
+  authenticateUser(CONSTANT.VIEW_ACCESS),
+  getSubscriptionStatusCountByState
+);
+router.route("/getSubscriptionStatusByState").post(
+  authenticateUser(CONSTANT.VIEW_ACCESS),
+  getSubscriptionStatusByState
+);
+router
+  .route("/listExpiringSubscriptionCountByNextSixMonths")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    listExpiringSubscriptionCountByNextSixMonths
+  );
+router
+  .route("/listExpiringSubscriptionDetailsByNextSixMonths")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    listExpiringSubscriptionDetailsByNextSixMonths
+  );
+router
+  .route("/activeCount")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    activeSubscriptionCount
+  );
+router
+  .route("/upcomingExpire")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    upcomingSubscriptionCount
+  );
+router
+  .route("/bulkSubscribe")
+  .post(
+    authenticateUser(CONSTANT.CREATE_ACCESS),
+    bulkSubscribe
+  );
+router
+  .route("/countsByDistrict")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    subscriptionCountsByDistricts
+  );
+router
+  .route("/get-topicwise-subscription-counts")
+  .post(
+    authenticateUser(CONSTANT.VIEW_ACCESS),
+    getSubscriptionUserCountsByTopic
+  );
+router
+  .route("/updateSubscriptionComplain")
+  .post(
+    authenticateUser(CONSTANT.EDIT_ACCESS),
+    updateComplaint
+  );
+
+router.route("/webhook/").post(subscriptionWebhook);
+
+module.exports = router;

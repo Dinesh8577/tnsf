@@ -1,0 +1,152 @@
+trigger:
+  branches:
+    include:
+      - dev
+
+variables:
+  vmImageName: 'ubuntu-latest'
+  devConnection: 'TNSF_Dev'
+
+stages:
+- stage: Build
+  displayName: Build Stage
+  jobs:
+  - job: Build
+    displayName: Build Job
+    pool:
+      vmImage: $(vmImageName)
+    steps:
+    - script: |
+        echo "##[group]Detecting branch: $(Build.SourceBranchName)"
+
+        if [ "$(Build.SourceBranchName)" = "dev" ]; then
+          echo "##vso[task.setvariable variable=webAppName;isOutput=true]as-tnsf-webapp-dev"
+          echo "##vso[task.setvariable variable=environmentName;isOutput=true]as-tnsf-webapp-dev"
+        else
+          echo "Unknown branch. Exiting."
+          exit 1
+        fi
+        echo "##[endgroup]"
+      name: SetVars
+      displayName: 'Set Environment Variables'
+
+    - script: |
+        echo '{
+          "run": {
+            "include": ["**/*.{js,ts,jsx,tsx}"],
+            "exclude": [
+              "node_modules/**",
+              "**/node_modules/**",
+              "dist/**",
+              "**/dist/**",
+              "build/**",
+              "**/build/**",
+              "coverage/**",
+              "**/coverage/**",
+              "package-lock.json",
+              "**/package-lock.json"
+            ]
+          }
+        }' > $(Build.SourcesDirectory)/msdo-config-linux.json
+      displayName: 'Create MSDO Config-linux.json'
+
+    - task: NodeTool@0
+      inputs:
+        versionSpec: '24.x'
+      displayName: 'Install Node.js v24'
+
+    - script: |
+        npm install
+      displayName: 'Install Dependencies'   
+
+    - script: |
+        npm run build
+      displayName: 'Generate Build (ZIP)'
+
+    - script: |
+        echo "Listing files in $(Build.SourcesDirectory):"
+        ls -la $(Build.SourcesDirectory)
+
+        echo ""
+        echo "Displaying msdo-config-linux.json contents:"
+        cat $(Build.SourcesDirectory)/msdo-config-linux.json
+      displayName: 'Verify MSDO Config Exists'
+
+    # - script: |
+    #     echo "-- Debug: list JS/TS/JSX/TSX files with globstar --"
+    #     shopt -s globstar nullglob
+    #     files=(**/*.{js,ts,jsx,tsx})
+    #     echo "Matched file count: ${#files[@]}"
+    #     for f in "${files[@]}"; do echo "$f"; done | head -20
+
+    #     echo "-- Debug: run project ESLint --"
+    #     npx eslint --ext .js,.ts,.jsx,.tsx . --debug || true
+
+    #     echo "-- Debug: run project ESLint with --no-ignore --"
+    #     npx eslint --ext .js,.ts,.jsx,.tsx . --no-ignore --debug || true
+    #   displayName: 'Debug ESLint (non-failing)'
+    #   continueOnError: true
+
+    - task: MicrosoftSecurityDevOps@1
+      displayName: 'Run Microsoft Security DevOps Scan with Exclusions'
+      inputs:
+        command: 'run'
+        tools: 'eslint, checkov,templateanalyzer,terrascan'
+        config: '$(Build.SourcesDirectory)/msdo-config-linux.json'
+        workingDirectory: '$(Build.SourcesDirectory)'
+        break: true
+        severityThreshold: 'error'
+      continueOnError: false
+
+    - task: ArchiveFiles@2
+      displayName: 'Archive Build Output'
+      inputs:
+        rootFolderOrFile: 'build'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+        replaceExistingArchive: true
+
+    - upload: $(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip
+      artifact: drop
+      displayName: 'Upload Build Artifact (ZIP)'
+
+- stage: Deploy
+  displayName: Deploy Stage
+  dependsOn: Build
+  condition: succeeded()
+  variables:
+    webAppName: $[ stageDependencies.Build.Build.outputs['SetVars.webAppName'] ]
+    environmentName: $[ stageDependencies.Build.Build.outputs['SetVars.environmentName'] ]
+  jobs:
+  - deployment: Deploy
+    displayName: Deploy to Azure Web App
+    environment: $(environmentName)
+    pool:
+      vmImage: $(vmImageName)
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download Build Artifact'
+            inputs:
+              buildType: 'current'
+              downloadType: 'single'
+              artifactName: 'drop'
+              downloadPath: '$(Pipeline.Workspace)'
+
+          - script: |
+              echo "Environment: $(environmentName)"
+              echo "Web App: $(webAppName)"
+            displayName: 'Debug Output Variables'
+
+          # Deploy to DEV branch
+          - ${{ if eq(variables['Build.SourceBranchName'], 'dev') }}:
+            - task: AzureWebApp@1
+              displayName: 'Deploy to Development Web App'
+              inputs:
+                azureSubscription: '$(devConnection)'
+                appType: 'webAppLinux'
+                appName: $(webAppName)
+                package: '$(Pipeline.Workspace)/drop/$(Build.BuildId).zip'
