@@ -161,8 +161,9 @@ back to its session cookie so tests can keep the `Authorization: Bearer <token>`
   SKU, pictures from the media library, short description and description (cleaned HTML), in stock. New products are
   simple products with ids from 10,000,001 up, so reviews, the cart and orders work as for imported ones; a product with
   options imported from WooCommerce keeps its per-option prices. Search by name or SKU, filter by category or status.
-  **Subscriptions:** a product in the Subscriptions category (recognised by its id, `6b0fc958a9558e3e15221e6e`, so it
-  survives a rename; `isSubscription` in the categories API) has no single price: the form asks for a 1-year price and
+  **Subscriptions:** a product in the Subscriptions category (recognised by its id, `6b0fc958a9558e3e15221e6e`;
+  `isSubscription` in the categories API; the category itself cannot be edited or deleted, in the editor or the API)
+  has no single price: the form asks for a 1-year price and
   a 10-year price, each with its own regular price (API fields `oneYearPrice`, `oneYearRegularPrice`, `tenYearPrice`,
   `tenYearRegularPrice`, in rupees). It is stored as a product with two options, "1 Year" (selected by default) and
   "10 Years", so the product page, cart and checkout price each period like any other option; taken out of

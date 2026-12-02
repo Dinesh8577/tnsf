@@ -563,8 +563,8 @@ export const OPENAPI = {
       }),
     },
     "/api/cms/categories/{id}": {
-      put: op("Admin", "Update a product category", { description: "Changing the address moves its products and sub-categories along.", security: STAFF, parameters: [path("id", "Category id.")], requestBody: body(obj({})), responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 } }),
-      delete: op("Admin", "Delete an empty product category", { description: "Refused (409) while it has products or sub-categories.", security: STAFF, parameters: [path("id", "Category id.")], responses: { 200: ok(obj({})), 401: E401, 403: E403, 404: E404 } }),
+      put: op("Admin", "Update a product category", { description: "Changing the address moves its products and sub-categories along. The Subscriptions category (`isSubscription`) cannot be changed (403).", security: STAFF, parameters: [path("id", "Category id.")], requestBody: body(obj({})), responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 } }),
+      delete: op("Admin", "Delete an empty product category", { description: "Refused (409) while it has products or sub-categories, and (403) for the Subscriptions category.", security: STAFF, parameters: [path("id", "Category id.")], responses: { 200: ok(obj({})), 401: E401, 403: E403, 404: E404 } }),
     },
     "/api/cms/products": {
       get: op("Admin", "Products, recently changed first", {

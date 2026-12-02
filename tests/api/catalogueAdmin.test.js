@@ -152,6 +152,15 @@ describe("subscription products (the Subscriptions category)", () => {
     expect(cats.find((c) => c.slug === "books").isSubscription).toBe(false);
   });
 
+  it("refuses to change or delete the Subscriptions category", async () => {
+    await subscriptions();
+    const changed = await as(admin, "put", `${CATS}/${SUBSCRIPTIONS_ID}`).send({ name: "Renamed", slug: "renamed" });
+    expect(changed.status).toBe(403);
+    expect(changed.body.errorMessage).toMatch(/cannot be changed or deleted/);
+    expect((await as(admin, "delete", `${CATS}/${SUBSCRIPTIONS_ID}`)).status).toBe(403);
+    expect(await SiteCategory.findById(SUBSCRIPTIONS_ID).lean()).toMatchObject({ name: "Subscriptions", slug: "subscriptions" });
+  });
+
   it("creates a 1-year / 10-year product that the shop prices per period", async () => {
     await subscriptions();
     const created = await as(admin, "post", PRODUCTS).send({ name: "Thulir magazine", price: 1, categories: ["subscriptions"], ...plan });

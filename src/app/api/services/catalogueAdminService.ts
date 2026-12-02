@@ -12,7 +12,7 @@ const MAX_IMAGES = 12;
 /**
  * Products in this category (Subscriptions) are sold as a 1-year or a 10-year subscription instead of at one price: they
  * are stored as a product with two options, so the product page, cart and checkout price them like any other option.
- * Matched by id, not address, so renaming or re-addressing the category keeps it working.
+ * Matched by id. Editors cannot change or delete this category (see refuseSubscriptionCategory).
  */
 const SUBSCRIPTION_CATEGORY_ID = "6b0fc958a9558e3e15221e6e";
 const PLAN_ATTRIBUTE = "Subscription";
@@ -79,6 +79,11 @@ function planOptions(wpId: number, prices: PlanPrices, sku: string, inStock: boo
 }
 
 const isPlanProduct = (p: Pick<ISiteProduct, "type" | "attributes">) => p.type === "variable" && p.attributes?.length === 1 && p.attributes[0].name === PLAN_ATTRIBUTE;
+
+/** The Subscriptions category drives subscription pricing, so editors may not change or delete it. */
+function refuseSubscriptionCategory(id: string): void {
+  if (id === SUBSCRIPTION_CATEGORY_ID) throw new ApiError("The Subscriptions category is fixed: it cannot be changed or deleted.", 403);
+}
 
 /** Address of the Subscriptions category, or "" when this database has none. */
 async function subscriptionSlug(): Promise<string> {
@@ -163,6 +168,7 @@ export class CatalogueAdminService {
 
   static async updateCategory(id: string, input: Record<string, unknown>): Promise<AdminCategory> {
     if (!isValidObjectId(id)) throw new ApiError("Category not found", 404);
+    refuseSubscriptionCategory(id);
     await dbConnect();
     const cur = await SiteCategory.findById(id).lean();
     if (!cur) throw new ApiError("Category not found", 404);
@@ -179,6 +185,7 @@ export class CatalogueAdminService {
 
   static async removeCategory(id: string): Promise<void> {
     if (!isValidObjectId(id)) throw new ApiError("Category not found", 404);
+    refuseSubscriptionCategory(id);
     await dbConnect();
     const c = await SiteCategory.findById(id).lean();
     if (!c) throw new ApiError("Category not found", 404);
