@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api } from "@/app/admin/_lib/apiClient";
 import { MediaField } from "./MediaPicker";
 
-export type Category = { id: string; slug: string; name: string; parentSlug: string | null; image: string; count: number };
+export type Category = { id: string; slug: string; name: string; parentSlug: string | null; image: string; count: number; isSubscription: boolean };
 type FormValues = { name: string; slug: string; parentSlug?: string };
 
 const FORM_ID = "category-form";

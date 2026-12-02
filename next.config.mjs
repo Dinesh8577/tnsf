@@ -27,7 +27,7 @@ const nextConfig = {
   // Mail templates are read from disk at runtime; make sure a traced/standalone build ships them.
   outputFileTracingIncludes: { "/api/**": ["./src/app/api/templates/**"] },
   // Resolved at runtime from node_modules rather than bundled (native/dynamic requires).
-  serverExternalPackages: ["mongoose", "sanitize-html", "nodemailer", "handlebars", "razorpay"],
+  serverExternalPackages: ["mongoose", "sanitize-html", "nodemailer", "handlebars", "razorpay", "exceljs", "pdfkit"],
   // Baseline hardening for every response. (No Content-Security-Policy yet: it needs the embeds this site uses
   // (YouTube, Google Maps, PDF viewers) allow-listed and tested first.)
   // The API reference (Swagger UI) lives at /docs; the handler stays under /api with the rest of the API.

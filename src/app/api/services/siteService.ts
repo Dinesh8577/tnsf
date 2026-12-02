@@ -3,13 +3,13 @@ import dbConnect from "@/lib/mongoose";
 import SitePage from "../models/SitePage";
 import SiteProduct from "../models/SiteProduct";
 import SiteCategory from "../models/SiteCategory";
+import { escapeRegex } from "../utils/helpers";
 
 import type { SiteCategoryDoc, SitePageDoc, SiteProductDoc } from "@/types/site";
 
 export type { SiteCategoryDoc, SitePageDoc, SiteProductDoc };
 
 const plain = <T>(doc: unknown): T => JSON.parse(JSON.stringify(doc));
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const MAGAZINE_CATEGORIES = ["thulir", "jantar-mantar", "vignana-siragu", "arivu-thenral", "kuzhanthaikal-thulir"];
 export const PUBLICATION_CATEGORIES = ["astronomy", "science", "education", "history", "kids-story"];

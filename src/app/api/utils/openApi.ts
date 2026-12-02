@@ -108,13 +108,37 @@ const schemas: Record<string, Schema> = {
         variations: arr(obj({
           id: int(),
           attributes: { type: "object", additionalProperties: { type: "string" }, description: "Attribute `name` → option `slug`." },
-          price: int("Paise."), inStock: bool(),
+          price: int("Paise."), regularPrice: int("Paise. Above `price` when the option is on sale."), inStock: bool(),
         })),
         reviews: arr(ref("Review")),
         rating: { type: "number", description: "Average of the approved reviews, 0 when none." },
       }),
     ],
   },
+  ProductInput: obj(
+    {
+      name: str(undefined, { maxLength: 200 }), slug: str("Empty: made from the name."), sku: str(undefined, { maxLength: 60 }),
+      price: { type: "number", minimum: 0, description: "Rupees. Required unless the product is in Subscriptions (ignored there)." },
+      regularPrice: { type: "number", minimum: 0, description: "Rupees, not below `price`. Empty: same as `price`." },
+      oneYearPrice: { type: "number", minimum: 0, description: "Subscriptions only, required there: rupees for 1 year." },
+      oneYearRegularPrice: { type: "number", minimum: 0, description: "Subscriptions only: rupees, not below `oneYearPrice`. Empty: the same." },
+      tenYearPrice: { type: "number", minimum: 0, description: "Subscriptions only, required there: rupees for 10 years." },
+      tenYearRegularPrice: { type: "number", minimum: 0, description: "Subscriptions only: rupees, not below `tenYearPrice`. Empty: the same." },
+      categories: { ...arr(str("Category address.")), minItems: 1 }, images: { ...arr(str("Media-library path or https address.")), maxItems: 12 },
+      shortDescriptionHtml: str(), descriptionHtml: str(), inStock: bool(), isActive: bool(),
+    },
+    ["name", "categories"]
+  ),
+  AdminProduct: obj({
+    id: str(), slug: str(), name: str(), type: str(undefined, { enum: ["simple", "variable"] }), sku: str(),
+    price: { type: "number", description: "Rupees (the 1-year price for a subscription)." }, regularPrice: { type: "number", description: "Rupees." },
+    inStock: bool(), isActive: bool(), image: str(), categories: arr(str()), options: int("Number of options; 2 for a subscription."),
+    isSubscription: bool("Priced per period: 1 year and 10 years."),
+    oneYearPrice: nullable({ type: "number", description: "Rupees; null unless `isSubscription`." }), oneYearRegularPrice: nullable({ type: "number" }),
+    tenYearPrice: nullable({ type: "number", description: "Rupees; null unless `isSubscription`." }), tenYearRegularPrice: nullable({ type: "number" }),
+    updatedAt: str(undefined, { format: "date-time" }),
+    images: { ...arr(str()), description: "Only on GET /api/cms/products/{id} and after a save." }, shortDescriptionHtml: str(), descriptionHtml: str(),
+  }),
   Wishlist: obj({ signedIn: bool(), items: arr(ref("ProductSummary")) }, ["signedIn", "items"]),
   Cart: obj(
     {
@@ -201,6 +225,10 @@ export const OPENAPI = {
     { name: "Shop", description: "Website and app: products, categories, home content, reviews, checkout with Razorpay and the contact form." },
     { name: "Admin sign-in", description: "Staff sign-in: the admin portal (cookie) and the app (bearer token)." },
     { name: "Admin", description: "Website editor (website and app): pages, media, banner/menu/footer, announcements, products and categories, reviews. Staff who may edit the site." },
+    { name: "Dashboard", description: "Admin portal: subscription, Thulir and membership charts from the old member portal's data, the records behind each bar, and member activation. Super admins only, limited to their tenant." },
+    { name: "Users", description: "Admin portal: the old member portal's staff users. Super admin sees the tenant, state staff their state, district staff their districts; creating follows the old portal's role rules." },
+    { name: "Districts", description: "Admin portal: the old member portal's districts. Super admin sees the tenant, state and district staff their state; new districts always go to Tamil Nadu (TN)." },
+    { name: "Profile", description: "Admin portal and app: the signed-in staff member's own profile (details, picture) and password. Any staff role with common access." },
     { name: "Payments webhook", description: "Called by Razorpay only (signature checked)." },
   ],
   components: {
@@ -410,6 +438,105 @@ export const OPENAPI = {
       }),
       delete: op("Admin", "Delete a review", { security: STAFF, parameters: [path("id", "Review id.")], responses: { 200: ok(obj({})), 401: E401, 403: E403, 404: E404 } }),
     },
+    "/api/dashboard/districts": {
+      get: op("Dashboard", "The tenant's active districts (the charts' filter)", { security: STAFF, responses: { 200: ok(arr(obj({ id: str(), name: str() }))), 401: E401, 403: E403 } }),
+    },
+    "/api/dashboard/charts/{chart}": {
+      get: op("Dashboard", "One chart's bars", {
+        security: STAFF,
+        parameters: [path("chart", "subscription-status, expiring, thulir, membership or topics."), query("district", { type: "string" }, "A district id from /api/dashboard/districts; leave out (or `all`) for every district.")],
+        responses: { 200: ok(obj({ chart: str(), title: str(), bars: arr(obj({ key: str("Pass as `bar` to the records."), label: str(), count: int() })) })), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
+    "/api/dashboard/charts/{chart}/records": {
+      get: op("Dashboard", "The records behind one bar", {
+        description: "Newest first, a page at a time. `format=csv` answers every row (at most 5000) as a CSV download instead.",
+        security: STAFF,
+        parameters: [
+          path("chart", "As for the chart."), query("bar", { type: "string" }, "A bar's `key`."), query("district", { type: "string" }, "As for the chart."),
+          query("page", { type: "integer", minimum: 1 }, "Page number."), query("pageSize", { type: "integer", enum: [10, 20, 50] }, "Rows per page (default 10)."),
+          query("format", { type: "string", enum: ["csv"] }, "Download as CSV."),
+        ],
+        responses: { 200: ok(obj({ kind: str(undefined, { enum: ["subscription", "thulir", "membership"] }), title: str(), items: arr(obj({})), total: int(), page: int(), pageSize: int() })), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
+    "/api/dashboard/thulir-members/{id}": {
+      patch: op("Dashboard", "Activate or deactivate a Thulir member", {
+        description: "Activating someone with no payment on record needs `paymentReferenceId` (10–30 letters, digits, `-`, `_`, `/`), which marks the payment completed.",
+        security: STAFF, parameters: [path("id", "Thulir member id.")],
+        requestBody: body(obj({ isActive: bool(), paymentReferenceId: str() }, ["isActive"])),
+        responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
+    "/api/dashboard/memberships/{id}": {
+      patch: op("Dashboard", "Activate or deactivate a TNSF member", {
+        description: "As for a Thulir member.",
+        security: STAFF, parameters: [path("id", "Member id.")],
+        requestBody: body(obj({ isActive: bool(), paymentReferenceId: str() }, ["isActive"])),
+        responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
+    "/api/users": {
+      get: op("Users", "The staff users the caller looks after", {
+        description: "View access. Super admin: every staff user of the tenant; state staff: their state; district staff: their districts. Members and customers are never listed.",
+        security: STAFF,
+        parameters: [
+          query("page", { type: "integer", minimum: 1 }, "Page number."), query("pageSize", { type: "integer", enum: [5, 10, 20, 50] }, "Rows per page (default 10)."),
+          query("name", { type: "string" }, "Every word must be in the first or last name."), query("email", { type: "string" }, "Part of the email."),
+          query("phoneNumber", { type: "string" }, "Part of the phone number."), query("districtId", { type: "string" }, "One of the caller's districts (from /api/users/options)."),
+          query("sortBy", { type: "string", enum: ["name", "email", "roleName", "phoneNumber"] }, "Default name."), query("sortOrder", { type: "string", enum: ["asc", "desc"] }, "Default asc."),
+        ],
+        responses: { 200: ok(obj({ items: arr(obj({ id: str(), firstName: str(), lastName: str(), name: str(), email: str(), phoneNumber: str(), role: str(), roleName: str(), isActive: bool(), stateName: str(), districts: arr(obj({ id: str(), name: str() })) })), total: int(), page: int(), pageSize: int() })), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+      post: op("Users", "Create a state or district user", {
+        description: "Create access. Super admin and state admin may create every staff role; state member: state member and district roles; district admin: district roles; district member: district members. State staff stay in their state, district staff in their districts, and nobody grants a permission they lack. View and common_access are always given.",
+        security: STAFF,
+        requestBody: body(obj({
+          kind: str(undefined, { enum: ["state", "district"] }), firstName: str(undefined, { maxLength: 50 }), lastName: str(undefined, { maxLength: 50 }), email: str(), phoneNumber: str("10 digits."),
+          password: str("6+ characters with upper, lower, digit and symbol."), roleId: str(), stateId: str("State users only."), districtIds: arr(str()),
+          access: arr(str(undefined, { enum: ["create", "edit", "delete", "approve"] })),
+        }, ["kind", "firstName", "lastName", "email", "phoneNumber", "password", "roleId", "districtIds"])),
+        responses: { 201: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404, 409: E409 },
+      }),
+    },
+    "/api/users/options": {
+      get: op("Users", "Roles, states, districts and permissions the caller may use", {
+        security: STAFF,
+        responses: { 200: ok(obj({ role: str(), canCreate: bool(), grantable: arr(str()), lockedStateId: nullable(str()), roles: obj({ state: arr(obj({})), district: arr(obj({})) }), states: arr(obj({ id: str(), name: str() })), districts: arr(obj({ id: str(), name: str(), stateId: nullable(str()) })) })), 401: E401, 403: E403 },
+      }),
+    },
+    "/api/users/export": {
+      get: op("Users", "The users list as an Excel or PDF file", {
+        description: "Same filters and order as the list, at most 5000 rows. Columns: First Name, Last Name, Email, Role, Phone Number, Status, State, District.",
+        security: STAFF,
+        parameters: [query("format", { type: "string", enum: ["xlsx", "pdf"] }, "File type."), query("districtId", { type: "string" }, "As for the list (name, email, phoneNumber, sortBy, sortOrder too).")],
+        responses: { 200: { description: "The file." }, 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
+    "/api/districts": {
+      get: op("Districts", "The districts the caller looks after", {
+        description: "View access. Super admin: every district of the tenant; state staff: their state; district staff: the state of their district. Active and inactive.",
+        security: STAFF,
+        parameters: [
+          query("page", { type: "integer", minimum: 1 }, "Page number."), query("pageSize", { type: "integer", enum: [5, 10, 25, 50] }, "Rows per page (default 5)."),
+          query("search", { type: "string", maxLength: 50 }, "Start of the district code or name, any case."),
+          query("sortBy", { type: "string", enum: ["districtCode", "districtName", "createdAt"] }, "Default districtName."), query("sortOrder", { type: "string", enum: ["asc", "desc"] }, "Default asc."),
+        ],
+        responses: { 200: ok(obj({ items: arr(obj({ id: str(), districtCode: str(), districtName: str(), stateId: nullable(str()), stateName: str(), stateCode: str(), isActive: bool(), createdAt: nullable(str(undefined, { format: "date-time" })) })), total: int(), page: int(), pageSize: int() })), 401: E401, 403: E403 },
+      }),
+      post: op("Districts", "Add a district to Tamil Nadu", {
+        description: "Create access. The state is always Tamil Nadu (TN), whatever is sent; state and district staff may add only to their own state. The code must be unused in the tenant, the name unused by an active district.",
+        security: STAFF,
+        requestBody: body(obj({ districtCode: str("3 or 4 capital letters.", { pattern: "^[A-Z]{3,4}$" }), districtName: str("Letters and spaces; saved in title case.", { maxLength: 50 }) }, ["districtCode", "districtName"])),
+        responses: { 201: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404, 409: E409 },
+      }),
+    },
+    "/api/districts/options": {
+      get: op("Districts", "Whether the caller may add districts, and the state list (Tamil Nadu only)", {
+        security: STAFF,
+        responses: { 200: ok(obj({ canCreate: bool(), states: arr(obj({ id: str(), name: str(), code: str() })) })), 401: E401, 403: E403 },
+      }),
+    },
     "/api/cms/announcements": {
       get: op("Admin", "Announcements, newest first", { security: STAFF, parameters: [query("page", { type: "integer", minimum: 1 }, "Page number.")], responses: { 200: ok(obj({})), 401: E401, 403: E403 } }),
       post: op("Admin", "Create an announcement", {
@@ -424,7 +551,11 @@ export const OPENAPI = {
       delete: op("Admin", "Delete an announcement", { security: STAFF, parameters: [path("id", "Announcement id.")], responses: { 200: ok(obj({})), 401: E401, 403: E403, 404: E404 } }),
     },
     "/api/cms/categories": {
-      get: op("Admin", "Product categories, by name, with product counts", { security: STAFF, responses: { 200: ok(arr(obj({}))), 401: E401, 403: E403 } }),
+      get: op("Admin", "Product categories, by name, with product counts", {
+        description: "`isSubscription` marks the Subscriptions category: its products are priced per period (see POST /api/cms/products).",
+        security: STAFF,
+        responses: { 200: ok(arr(obj({ id: str(), slug: str(), name: str(), parentSlug: nullable(str()), image: str(), count: int(), isSubscription: bool() }))), 401: E401, 403: E403 },
+      }),
       post: op("Admin", "Create a product category", {
         security: STAFF,
         requestBody: body(obj({ name: str(undefined, { maxLength: 120 }), slug: str("Empty: made from the name."), parentSlug: str("Address of the parent; empty for top level."), image: str() }, ["name"])),
@@ -442,15 +573,22 @@ export const OPENAPI = {
         responses: { 200: ok(obj({})), 401: E401, 403: E403 },
       }),
       post: op("Admin", "Create a product", {
-        description: "Prices are in rupees here (stored in paise). At least one existing category is required.",
+        description:
+          "Prices are in rupees here (stored in paise). At least one existing category is required. A product in the Subscriptions category (`isSubscription` in GET /api/cms/categories) is sold as a 1-year or a 10-year subscription: send `oneYearPrice` and `tenYearPrice` (required) with their optional regular prices instead of `price`. It is stored with two options, “1 Year” and “10 Years”, which the shop, cart and checkout price separately.",
         security: STAFF,
-        requestBody: body(obj({ name: str(undefined, { maxLength: 200 }), slug: str(), sku: str(), price: { type: "number", minimum: 0 }, regularPrice: { type: "number", minimum: 0 }, categories: arr(str()), images: arr(str()), shortDescriptionHtml: str(), descriptionHtml: str(), inStock: bool(), isActive: bool() }, ["name", "price", "categories"])),
-        responses: { 201: ok(obj({})), 400: E400, 401: E401, 403: E403 },
+        requestBody: body(ref("ProductInput")),
+        responses: { 201: ok(ref("AdminProduct")), 400: E400, 401: E401, 403: E403, 409: E409 },
       }),
     },
     "/api/cms/products/{id}": {
-      get: op("Admin", "One product", { security: STAFF, parameters: [path("id", "Product id.")], responses: { 200: ok(obj({})), 401: E401, 403: E403, 404: E404 } }),
-      put: op("Admin", "Update a product", { description: "A product with options keeps its per-option prices.", security: STAFF, parameters: [path("id", "Product id.")], requestBody: body(obj({})), responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 } }),
+      get: op("Admin", "One product", { security: STAFF, parameters: [path("id", "Product id.")], responses: { 200: ok(ref("AdminProduct")), 401: E401, 403: E403, 404: E404 } }),
+      put: op("Admin", "Update a product", {
+        description: "Same body as POST. A product in Subscriptions takes `oneYearPrice` / `tenYearPrice` (and regular prices); taken out of Subscriptions it goes back to one `price`. Any other product with options keeps its per-option prices.",
+        security: STAFF,
+        parameters: [path("id", "Product id.")],
+        requestBody: body(ref("ProductInput")),
+        responses: { 200: ok(ref("AdminProduct")), 400: E400, 401: E401, 403: E403, 404: E404, 409: E409 },
+      }),
       delete: op("Admin", "Delete a product", { security: STAFF, parameters: [path("id", "Product id.")], responses: { 200: ok(obj({})), 401: E401, 403: E403, 404: E404 } }),
     },
     "/api/cms/settings": {
@@ -530,6 +668,38 @@ export const OPENAPI = {
     },
     "/api/account/logout": {
       post: webOp("Admin sign-in", "Sign out of the admin portal", { security: ADMIN_COOKIE, responses: { 200: legacyOk(obj({})) } }),
+    },
+    "/api/account/profile": {
+      get: op("Profile", "Your own profile", {
+        security: STAFF,
+        responses: { 200: ok(obj({ firstName: str(), lastName: str(), email: str(), roleName: str(), gender: str(), dateOfBirth: nullable(str(undefined, { format: "date" })), phoneNumber: str(), contactNumber: str(), stateName: str(), districts: arr(obj({ id: str(), name: str() })), pictureVersion: nullable(str("Changes on every new picture; null when none.")) })), 401: E401, 403: E403, 404: E404 },
+      }),
+      patch: op("Profile", "Save your own details", {
+        description: "E-mail, role, state and districts are not changed here. The date of birth makes you at least 18.",
+        security: STAFF,
+        requestBody: body(obj({
+          firstName: str(undefined, { maxLength: 50 }), lastName: str(undefined, { maxLength: 50 }), gender: str(undefined, { enum: ["Male", "Female", "Transgender"] }),
+          dateOfBirth: str("YYYY-MM-DD.", { format: "date" }), phoneNumber: str("10 digits."), contactNumber: str("8 to 12 digits, or empty."),
+        }, ["firstName", "lastName", "gender", "dateOfBirth", "phoneNumber"])),
+        responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
+    "/api/account/profile/picture": {
+      get: op("Profile", "Your own profile picture (the image itself)", { security: STAFF, responses: { 200: { description: "The image (JPG, PNG, GIF or WebP)." }, 401: E401, 403: E403, 404: E404 } }),
+      put: op("Profile", "Set your profile picture", {
+        description: "A JPG, PNG, GIF or WebP file of at most 2 MB, checked by its content. Replaces the earlier picture.",
+        security: STAFF,
+        requestBody: body(obj({ file: str(undefined, { format: "binary" }) }, ["file"]), "multipart/form-data"),
+        responses: { 200: ok(obj({ pictureVersion: str() })), 400: E400, 401: E401, 403: E403, 413: err("The picture is larger than 2 MB."), 415: err("Not a JPG, PNG, GIF or WebP picture."), 429: err("Too many uploads.") },
+      }),
+    },
+    "/api/account/change-password": {
+      post: op("Profile", "Change your password", {
+        description: "Checks the current password (a wrong one answers 400). Afterwards every session of the account ends, this one too: sign in again with the new password.",
+        security: STAFF,
+        requestBody: body(obj({ currentPassword: str(), newPassword: str("6+ characters with upper, lower, digit and symbol."), confirmPassword: str("The same new password again.") }, ["currentPassword", "newPassword", "confirmPassword"])),
+        responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 429: err("Too many attempts.") },
+      }),
     },
     "/api/account/forgot-password": {
       post: webOp("Admin sign-in", "E-mail a password reset link to a staff member", {

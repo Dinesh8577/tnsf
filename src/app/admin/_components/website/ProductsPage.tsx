@@ -10,21 +10,51 @@ import { CATEGORIES_KEY, useCategories } from "./CategoriesPage";
 import { MediaField } from "./MediaPicker";
 import { RichTextEditor } from "./RichTextEditor";
 
-type Row = { id: string; slug: string; name: string; type: "simple" | "variable"; sku: string; price: number; regularPrice: number; inStock: boolean; isActive: boolean; image: string; categories: string[]; options: number; updatedAt: string };
+type PlanPrices = { oneYearPrice: number | null; oneYearRegularPrice: number | null; tenYearPrice: number | null; tenYearRegularPrice: number | null };
+type Row = PlanPrices & { id: string; slug: string; name: string; type: "simple" | "variable"; sku: string; price: number; regularPrice: number; inStock: boolean; isActive: boolean; image: string; categories: string[]; options: number; isSubscription: boolean; updatedAt: string };
 type Product = Row & { images: string[]; shortDescriptionHtml: string; descriptionHtml: string };
 type List = { items: Row[]; total: number; page: number; perPage: number };
-type FormValues = { name: string; slug: string; sku: string; price: number | null; regularPrice: number | null; categories: string[]; inStock: boolean; isActive: boolean; shortDescriptionHtml: string; descriptionHtml: string };
+type FormValues = PlanPrices & { name: string; slug: string; sku: string; price: number | null; regularPrice: number | null; categories: string[]; inStock: boolean; isActive: boolean; shortDescriptionHtml: string; descriptionHtml: string };
 
 const FORM_ID = "product-form";
 const MAX_IMAGES = 12;
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const PLAN_FIELDS = [
+  { key: "oneYear", label: "1 year" },
+  { key: "tenYear", label: "10 years" },
+] as const;
+
+/** Selling price and regular price for one period. The regular price may be left empty (same as the price) but never be lower. */
+function PlanPriceFields({ plan }: { plan: (typeof PLAN_FIELDS)[number] }) {
+  const priceName = `${plan.key}Price` as const;
+  return (
+    <Flex gap={12} wrap>
+      <Form.Item name={priceName} label={`${plan.label}: price (₹)`} style={{ flex: "1 1 160px" }} rules={[{ required: true, message: `Enter the ${plan.label} price in rupees.` }]}>
+        <InputNumber min={0} max={10_000_000} step={1} precision={2} style={{ width: "100%" }} placeholder="150" />
+      </Form.Item>
+      <Form.Item
+        name={`${plan.key}RegularPrice`}
+        label={`${plan.label}: regular price (₹)`}
+        style={{ flex: "1 1 160px" }}
+        extra="Higher than the price to show it as on sale. Empty: same as the price."
+        dependencies={[priceName]}
+        rules={[({ getFieldValue }) => ({ validator: (_, v: number | null) => (v === null || v === undefined || v >= (getFieldValue(priceName) ?? 0) ? Promise.resolve() : Promise.reject(new Error("Make it the same as or higher than the price."))) })]}
+      >
+        <InputNumber min={0} max={10_000_000} step={1} precision={2} style={{ width: "100%" }} />
+      </Form.Item>
+    </Flex>
+  );
+}
 
 function ProductForm({ initial, onSubmit }: { initial: Product | null; onSubmit: (v: FormValues & { images: string[] }) => void }) {
   const [form] = Form.useForm<FormValues>();
   const cats = useCategories();
   // Pictures are chosen with the media picker, so they live outside the form (see AnnouncementsPage).
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
-  const hasOptions = initial?.type === "variable" && initial.options > 0;
+  const chosen = Form.useWatch("categories", form) ?? initial?.categories ?? [];
+  // Subscriptions are priced per period (1 year, 10 years) instead of at one price.
+  const isSubscription = chosen.some((slug) => cats.data?.find((c) => c.slug === slug)?.isSubscription);
+  const hasOptions = initial?.type === "variable" && initial.options > 0 && !initial.isSubscription;
   const setImage = (i: number, url: string) => setImages((all) => (url ? all.map((s, j) => (j === i ? url : s)) : all.filter((_, j) => j !== i)));
   return (
     <Form<FormValues>
@@ -36,7 +66,7 @@ function ProductForm({ initial, onSubmit }: { initial: Product | null; onSubmit:
       initialValues={
         initial
           ? { ...initial }
-          : { name: "", slug: "", sku: "", price: null, regularPrice: null, categories: [], inStock: true, isActive: true, shortDescriptionHtml: "", descriptionHtml: "" }
+          : { name: "", slug: "", sku: "", price: null, regularPrice: null, oneYearPrice: null, oneYearRegularPrice: null, tenYearPrice: null, tenYearRegularPrice: null, categories: [], inStock: true, isActive: true, shortDescriptionHtml: "", descriptionHtml: "" }
       }
       onFinish={(v) => onSubmit({ ...v, images })}
     >
@@ -46,7 +76,9 @@ function ProductForm({ initial, onSubmit }: { initial: Product | null; onSubmit:
       <Form.Item name="categories" label="Categories" rules={[{ required: true, type: "array", min: 1, message: "Choose at least one category." }]} extra={cats.error ? "Could not load the categories; close and open this form again." : undefined}>
         <Select mode="multiple" loading={cats.isPending} showSearch optionFilterProp="label" placeholder="Choose categories" options={(cats.data ?? []).map((c) => ({ value: c.slug, label: c.name }))} />
       </Form.Item>
-      {hasOptions ? (
+      {isSubscription ? (
+        PLAN_FIELDS.map((plan) => <PlanPriceFields key={plan.key} plan={plan} />)
+      ) : hasOptions ? (
         <Alert style={{ marginBottom: 16 }} type="info" showIcon message={`This product has ${initial.options} options, each with its own price. Their prices are not changed here.`} />
       ) : (
         <Flex gap={12} wrap>
@@ -160,7 +192,7 @@ export default function ProductsPage() {
             { title: "Picture", dataIndex: "image", width: 80, render: (src: string) => (src ? <img src={src} alt="" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 4 }} /> : "—") },
             { title: "Name", dataIndex: "name", render: (t: string, r) => <Button type="link" style={{ padding: 0, fontWeight: 600, whiteSpace: "normal", textAlign: "left", height: "auto" }} onClick={() => setEditing(r.id)}>{t}</Button> },
             { title: "Categories", dataIndex: "categories", render: (cs: string[]) => (cs.length ? cs.map((c) => <Tag key={c}>{nameOf(c)}</Tag>) : <Tag color="orange">None</Tag>) },
-            { title: "Price", key: "price", width: 130, render: (_, r) => (r.options ? `${r.options} options` : r.regularPrice > r.price ? <span><s style={{ color: "#999" }}>{rupees(r.regularPrice)}</s> {rupees(r.price)}</span> : rupees(r.price)) },
+            { title: "Price", key: "price", width: 130, render: (_, r) => (r.isSubscription ? <span>1 yr {rupees(r.oneYearPrice ?? 0)}<br />10 yrs {rupees(r.tenYearPrice ?? 0)}</span> : r.options ? `${r.options} options` : r.regularPrice > r.price ? <span><s style={{ color: "#999" }}>{rupees(r.regularPrice)}</s> {rupees(r.price)}</span> : rupees(r.price)) },
             { title: "Status", key: "status", width: 130, render: (_, r) => <Space size={4} wrap>{r.isActive ? <Tag color="green">Shown</Tag> : <Tag>Hidden</Tag>}{!r.inStock && <Tag color="red">Out of stock</Tag>}</Space> },
             {
               title: "Actions",

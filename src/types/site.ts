@@ -1,6 +1,6 @@
 /** JSON-safe shapes of public-website data (what Server Components pass to Client Components). */
 export type SiteImage = { src: string; alt?: string };
-export type SiteVariation = { wpId: number; attributes: Record<string, string>; price: number; sku?: string; inStock: boolean };
+export type SiteVariation = { wpId: number; attributes: Record<string, string>; price: number; regularPrice?: number; sku?: string; inStock: boolean };
 
 export type SiteProductDoc = {
   wpId: number;

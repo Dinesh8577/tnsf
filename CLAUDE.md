@@ -12,11 +12,15 @@ background; this file is the rulebook. **Follow it strictly for every feature.**
    and is edited in the admin, never hard-coded.
    Changes the user asked for on purpose are listed in README "Deliberate differences from the live site"; keep them,
    and add any new one there.
-2. **The admin is the website editor and nothing else**: sign-in, and controls to add, edit, publish and delete pages and
-   sections, the media library, the banner, menu, footer and notice, the pop-up announcements, the shop's products and product categories, and product-review approval. Everything is under `/admin`.
+2. **The admin is the website editor and the dashboard, nothing else**: sign-in, and controls to add, edit, publish and delete pages and
+   sections, the media library, the banner, menu, footer and notice, the pop-up announcements, the shop's products and product categories, and product-review approval; the signed-in person's own Profile (details, picture, change password);
+   plus the dashboard (charts over the old portal's subscriptions, Thulir members and memberships, see README "Admin dashboard")
+   and the old portal's side-menu entries (Admin: districts, users; Subscriptions: subscriptions, memberships, Thulir),
+   which are placeholder pages until each is rebuilt on request (Users List and District List are rebuilt: README "Users list", "District list"). Everything is under `/admin`.
 3. **The old portal is out of scope.** `tnsf_webapi` and `tnsf_webapp` (members, subscriptions, users and roles, states
-   and districts, products, Thulir, the dashboard, a shop-orders screen) were removed on purpose and are to be dealt with
-   separately later. Do not rebuild, restore or reference them unless the user asks. A full copy from just before the
+   and districts, products, Thulir, a shop-orders screen) were removed on purpose and are to be dealt with
+   separately later. Do not rebuild, restore or reference them unless the user asks. The dashboard is the exception: it was rebuilt
+   on request (`/admin/website/dashboard`, `/api/dashboard`) and reads the old portal's collections. A full copy from just before the
    removal is `D:\Projects\TNSF\tnsf_next_before_portal_removal.tgz`; the originals are the sibling folders `tnsf_webapi`
    and `tnsf_webapp`.
 4. **One API, under `/api`**, for the site, the editor and the React Native mobile app (customers and admins; guide in
@@ -57,11 +61,11 @@ src/
 │   ├── admin/                     ADMIN: sign-in and the website editor, all under /admin
 │   │   ├── (auth)/                sign-in, forgot password, set password
 │   │   ├── website/               page files only: each renders a component from _components
-│   │   ├── _components/           auth/, website/ (page editor, pages, media, banner / menu / footer settings), AdminProviders
+│   │   ├── _components/           auth/, dashboard/ (charts, record lists), districts/ (district list, add district), portal/ (placeholder pages), profile/ (profile, change password), users/ (users list, add user), website/ (page editor, pages, media, banner / menu / footer settings), AdminProviders
 │   │   └── _hooks/  _lib/         useAdminList, useDebouncedValue; apiClient (api()), queryClient
 │   └── api/                       API: route.ts files are THIN handlers only
-│       ├── account/  cms/  shop/  payments/  contact/  mobile/   the only route groups: sign-in, editor, shop, webhook,
-│       │                                                          contact form, mobile app (v1: staff token sign-in, me)
+│       ├── account/  cms/  dashboard/  users/  districts/  shop/  payments/  contact/  mobile/   the only route groups: sign-in and profile,
+│       │                                     editor, dashboard, staff users, districts, shop, webhook, contact form, mobile app (v1: staff token sign-in, me)
 │       ├── docs/  openapi.json/   API reference for signed-in site editors: Swagger UI (/docs) and the spec (utils/openApi.ts)
 │       ├── middleware/            auth.ts (authenticate, authorizeRoles), errorHandler.ts (handleErrors, ApiError)
 │       ├── services/              ALL business rules, scoping, validation, orchestration

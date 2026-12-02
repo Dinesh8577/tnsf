@@ -71,7 +71,7 @@ describe("catalogue and home (public)", () => {
   it("gives one product with options and approved reviews, and 404 for hidden or unknown ones", async () => {
     const res = await app("get", `/api/shop/products/test-2026`);
     expect(res.status).toBe(200);
-    expect(res.body.data.variations).toEqual([{ id: 6021, attributes: { pa_class: "4-5" }, price: 10000, inStock: true }, { id: 6022, attributes: { pa_class: "6-8" }, price: 20000, inStock: true }]);
+    expect(res.body.data.variations).toEqual([{ id: 6021, attributes: { pa_class: "4-5" }, price: 10000, regularPrice: 10000, inStock: true }, { id: 6022, attributes: { pa_class: "6-8" }, price: 20000, regularPrice: 20000, inStock: true }]);
     expect(res.body.data.attributes[0].options[0]).toEqual({ name: "4 to 5", slug: "4-5", isDefault: true });
     const book = await app("get", `/api/shop/products/simple-book`);
     expect(book.body.data).toMatchObject({ rating: 4, descriptionHtml: "<p>Read me</p>" });

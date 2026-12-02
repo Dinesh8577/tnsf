@@ -7,6 +7,8 @@ export interface ISiteVariation {
   attributes: Record<string, string>;
   /** Minor units (paise), as WooCommerce stores them. */
   price: number;
+  /** Minor units. Above `price` when the option is on sale; missing means the same as `price`. */
+  regularPrice?: number;
   sku?: string;
   inStock: boolean;
 }
@@ -41,6 +43,7 @@ const VariationSchema = new Schema<ISiteVariation>(
     menuOrder: { type: Number, default: 0 },
     attributes: { type: Map, of: String },
     price: Number,
+    regularPrice: Number,
     sku: String,
     inStock: { type: Boolean, default: true },
   },

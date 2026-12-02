@@ -137,3 +137,69 @@ describe("products", () => {
     expect(stored.variations).toHaveLength(1);
   });
 });
+
+describe("subscription products (the Subscriptions category)", () => {
+  // The category is recognised by its id, so the test creates it with that id.
+  const SUBSCRIPTIONS_ID = "6b0fc958a9558e3e15221e6e";
+  const subscriptions = () => SiteCategory.create({ _id: SUBSCRIPTIONS_ID, slug: "subscriptions", name: "Subscriptions", count: 0 });
+  const plan = { oneYearPrice: 300, oneYearRegularPrice: 350, tenYearPrice: 2500 };
+
+  it("marks the Subscriptions category", async () => {
+    await subscriptions();
+    await newCategory({ name: "Books" });
+    const cats = (await as(admin, "get", CATS)).body.data;
+    expect(cats.find((c) => c.slug === "subscriptions").isSubscription).toBe(true);
+    expect(cats.find((c) => c.slug === "books").isSubscription).toBe(false);
+  });
+
+  it("creates a 1-year / 10-year product that the shop prices per period", async () => {
+    await subscriptions();
+    const created = await as(admin, "post", PRODUCTS).send({ name: "Thulir magazine", price: 1, categories: ["subscriptions"], ...plan });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ type: "variable", isSubscription: true, options: 2, price: 300, regularPrice: 350, oneYearPrice: 300, oneYearRegularPrice: 350, tenYearPrice: 2500, tenYearRegularPrice: 2500 });
+
+    const stored = await SiteProduct.findById(created.body.data.id).lean();
+    expect(stored.attributes).toEqual([{ name: "Subscription", options: [{ name: "1 Year", slug: "1-year", isDefault: true }, { name: "10 Years", slug: "10-years", isDefault: false }] }]);
+    expect(stored.variations.map((v) => [v.attributes.Subscription, v.price, v.regularPrice])).toEqual([["1-year", 30000, 35000], ["10-years", 250000, 250000]]);
+
+    const shop = await request.get("/api/shop/products/thulir-magazine");
+    expect(shop.status).toBe(200);
+    expect(shop.body.data.variations.map((v) => [v.price, v.regularPrice])).toEqual([[30000, 35000], [250000, 250000]]);
+
+    // Saving again keeps the option ids, so carts that hold them stay valid.
+    const ids = stored.variations.map((v) => v.wpId);
+    const saved = await as(admin, "put", `${PRODUCTS}/${created.body.data.id}`).send({ name: "Thulir magazine", categories: ["subscriptions"], ...plan, tenYearPrice: 2400 });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.tenYearPrice).toBe(2400);
+    expect((await SiteProduct.findById(created.body.data.id).lean()).variations.map((v) => v.wpId)).toEqual(ids);
+  });
+
+  it("requires both periods' prices and keeps each regular price at or above its price", async () => {
+    await subscriptions();
+    const post = (body) => as(admin, "post", PRODUCTS).send({ name: "Magazine", categories: ["subscriptions"], ...plan, ...body });
+    const missing = await post({ tenYearPrice: undefined });
+    expect(missing.status).toBe(400);
+    expect(missing.body.errorMessage).toMatch(/10-year price/);
+    expect((await post({ oneYearPrice: "" })).status).toBe(400);
+    expect((await post({ oneYearPrice: -5 })).status).toBe(400);
+    expect((await post({ tenYearPrice: 2500, tenYearRegularPrice: 2000 })).status).toBe(400);
+    expect((await post({})).status).toBe(201);
+  });
+
+  it("goes back to one price when taken out of Subscriptions", async () => {
+    await subscriptions();
+    await newCategory({ name: "Books" });
+    const created = (await as(admin, "post", PRODUCTS).send({ name: "Magazine", categories: ["subscriptions"], ...plan })).body.data;
+    const moved = await as(admin, "put", `${PRODUCTS}/${created.id}`).send({ name: "Magazine", price: 120, categories: ["books"] });
+    expect(moved.status).toBe(200);
+    expect(moved.body.data).toMatchObject({ type: "simple", isSubscription: false, options: 0, price: 120, oneYearPrice: null, tenYearPrice: null });
+  });
+
+  it("prices products in other categories the usual way", async () => {
+    await subscriptions();
+    await newCategory({ name: "Books" });
+    const created = await as(admin, "post", PRODUCTS).send({ name: "Book", price: 100, categories: ["books"], ...plan });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ type: "simple", isSubscription: false, price: 100, oneYearPrice: null });
+  });
+});
