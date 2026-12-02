@@ -17,6 +17,11 @@ export async function parseRequestBody(request: Request): Promise<any> {
   }
 }
 
+/** User text made safe to put inside a `RegExp` / Mongo `$regex` (every special character escaped). */
+export function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** Best-effort client address behind a proxy / load balancer. */
 export function clientIp(request: Request): string {
   const fwd = request.headers.get("x-forwarded-for");

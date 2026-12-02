@@ -221,7 +221,7 @@ export default function AnnouncementsPage() {
                     cancelText="Keep it"
                     onConfirm={() => remove.mutate(r.id)}
                   >
-                    <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.title}”`} loading={remove.isPending && remove.variables === r.id} />
+                    <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.title}”`} disabled={remove.isPending && remove.variables === r.id} />
                   </Popconfirm>
                 </Space>
               ),

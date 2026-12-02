@@ -1,12 +1,12 @@
 "use client";
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Drawer, Form, Input, Popconfirm, Select, Space, Table } from "antd";
+import { Alert, App, Button, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tooltip } from "antd";
 import { useState } from "react";
 import { api } from "@/app/admin/_lib/apiClient";
 import { MediaField } from "./MediaPicker";
 
-export type Category = { id: string; slug: string; name: string; parentSlug: string | null; image: string; count: number };
+export type Category = { id: string; slug: string; name: string; parentSlug: string | null; image: string; count: number; isSubscription: boolean };
 type FormValues = { name: string; slug: string; parentSlug?: string };
 
 const FORM_ID = "category-form";
@@ -85,7 +85,7 @@ export default function CategoriesPage() {
           pagination={{ pageSize: 50, showSizeChanger: false, hideOnSinglePage: true }}
           scroll={{ x: 640 }}
           columns={[
-            { title: "Name", dataIndex: "name", render: (t: string, r) => <Button type="link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setEditing(r)}>{t}</Button> },
+            { title: "Name", dataIndex: "name", render: (t: string, r) => (r.isSubscription ? <span style={{ fontWeight: 600 }}>{t}</span> : <Button type="link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setEditing(r)}>{t}</Button>) },
             { title: "Address", dataIndex: "slug" },
             { title: "Parent", dataIndex: "parentSlug", render: nameOf },
             { title: "Products", dataIndex: "count", width: 100 },
@@ -93,21 +93,30 @@ export default function CategoriesPage() {
               title: "Actions",
               key: "actions",
               width: 120,
-              render: (_, r) => (
-                <Space>
-                  <Button icon={<EditOutlined />} aria-label={`Edit “${r.name}”`} onClick={() => setEditing(r)} />
-                  <Popconfirm
-                    title="Delete this category?"
-                    description={`“${r.name}” will be removed from the shop. Only empty categories can be deleted.`}
-                    okText="Delete"
-                    okButtonProps={{ danger: true }}
-                    cancelText="Keep it"
-                    onConfirm={() => remove.mutate(r.id)}
-                  >
-                    <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.name}”`} loading={remove.isPending && remove.variables === r.id} />
-                  </Popconfirm>
-                </Space>
-              ),
+              render: (_, r) =>
+                // Subscription pricing depends on this category, so it stays as it is (the server refuses changes too).
+                r.isSubscription ? (
+                  <Tooltip title="This category sets subscription pricing and cannot be edited or deleted.">
+                    <Space>
+                      <Button icon={<EditOutlined />} aria-label={`Edit “${r.name}” (not allowed)`} disabled />
+                      <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.name}” (not allowed)`} disabled />
+                    </Space>
+                  </Tooltip>
+                ) : (
+                  <Space>
+                    <Button icon={<EditOutlined />} aria-label={`Edit “${r.name}”`} onClick={() => setEditing(r)} />
+                    <Popconfirm
+                      title="Delete this category?"
+                      description={`“${r.name}” will be removed from the shop. Only empty categories can be deleted.`}
+                      okText="Delete"
+                      okButtonProps={{ danger: true }}
+                      cancelText="Keep it"
+                      onConfirm={() => remove.mutate(r.id)}
+                    >
+                      <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.name}”`} disabled={remove.isPending && remove.variables === r.id} />
+                    </Popconfirm>
+                  </Space>
+                ),
             },
           ]}
         />

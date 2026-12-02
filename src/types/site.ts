@@ -18,6 +18,11 @@ export type SiteProductDoc = {
   categories: string[];
   attributes: { name: string; options: { name: string; slug: string; isDefault?: boolean }[] }[];
   variations: SiteVariation[];
+  /** Subscriptions only (paise); `price` is then 0. */
+  oneYearPrice?: number;
+  oneYearRegularPrice?: number;
+  tenYearPrice?: number;
+  tenYearRegularPrice?: number;
 };
 
 export type SiteCategoryDoc = { slug: string; name: string; parentSlug?: string; count: number };

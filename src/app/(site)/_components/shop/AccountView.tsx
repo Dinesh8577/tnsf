@@ -1,29 +1,50 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { forgetCart, syncCart } from "@/app/(site)/_hooks/useCart";
 import { forgetWishlist, syncWishlist } from "@/app/(site)/_hooks/useWishlist";
 import { Price } from "../shared/ProductCard";
 import { call, Notice, PasswordInput } from "./accountParts";
 import { type Address, AddressFields, type SavedAddress } from "./addressFields";
+import { EMPTY_MEMBERSHIP, membershipBody, MembershipSteps, type MembershipValues, useMembershipOptions } from "./MembershipSteps";
 
 type Customer = { id: string; email: string; login: string; displayName: string; firstName: string; lastName: string; phone: string; billing: Address };
 type Order = { number: string; status: string; date: string; total: number; items: { name: string; quantity: number; total: number; options?: Record<string, string> }[] };
-export type Tab = "dashboard" | "orders" | "downloads" | "edit-address" | "edit-account";
+export type Tab = "dashboard" | "orders" | "downloads" | "edit-address" | "edit-account" | "membership";
 type AddressType = "billing" | "shipping";
 
 const STATUS: Record<string, string> = { pending: "Pending payment", processing: "Processing", "on-hold": "On hold", completed: "Completed", cancelled: "Cancelled", refunded: "Refunded", failed: "Failed" };
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Kolkata" });
 
-function LoginRegister({ onDone, notice }: { onDone: (c: Customer) => void; notice?: string }) {
+/**
+ * Login and Register side by side. Register can also make the visitor a TNSF member ("Join TNSF as a member", ticked
+ * from the start on /my-account/membership/): the membership steps then appear under the account fields and the last
+ * step's button registers both at once.
+ */
+function LoginRegister({ onDone, notice, joinByDefault }: { onDone: (c: Customer) => void; notice?: string; joinByDefault: boolean }) {
   const [busy, setBusy] = useState<"login" | "register" | null>(null);
   const [error, setError] = useState("");
+  const [join, setJoin] = useState(joinByDefault);
+  const [member, setMember] = useState<MembershipValues>(EMPTY_MEMBERSHIP);
+  const options = useMembershipOptions();
+  const registerForm = useRef<HTMLFormElement>(null);
+
+  function registerWithMembership() {
+    const form = registerForm.current;
+    if (!form || !form.reportValidity()) return;
+    void send("register", { ...(Object.fromEntries(new FormData(form).entries()) as Record<string, string>), membership: membershipBody(member) });
+  }
 
   async function submit(kind: "login" | "register", e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // With "Join TNSF as a member" the register button is the membership form's last step (Enter does not skip the steps).
+    if (kind === "register" && join) return;
+    await send(kind, Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>);
+  }
+
+  async function send(kind: "login" | "register", v: Record<string, unknown>) {
     if (busy) return;
-    const v = Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>;
     setError("");
     setBusy(kind);
     try {
@@ -63,7 +84,7 @@ function LoginRegister({ onDone, notice }: { onDone: (c: Customer) => void; noti
         </div>
         <div className="u-column2 col-2">
           <h2 className="account__title">Register</h2>
-          <form className="woocommerce-form account__input-field woocommerce-form-register register" onSubmit={(e) => submit("register", e)}>
+          <form ref={registerForm} className="woocommerce-form account__input-field woocommerce-form-register register" onSubmit={(e) => submit("register", e)}>
             <p className="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
               <label htmlFor="reg_username">Username&nbsp;<span className="required">*</span></label>
               <input type="text" className="woocommerce-Input woocommerce-Input--text input-text" name="username" id="reg_username" autoComplete="username" />
@@ -76,11 +97,27 @@ function LoginRegister({ onDone, notice }: { onDone: (c: Customer) => void; noti
               <label htmlFor="reg_password">Password&nbsp;<span className="required">*</span></label>
               <PasswordInput id="reg_password" name="password" autoComplete="new-password" minLength={8} required />
             </p>
-            <p className="woocommerce-form-row form-row">
-              <button type="submit" className="woocommerce-Button thm-btn thm-btn__2 woocommerce-button button woocommerce-form-register__submit" disabled={busy !== null}>
-                <span className="btn-wrap"><span>{busy === "register" ? "Registering…" : "Register"}</span><span>{busy === "register" ? "Registering…" : "Register"}</span></span>
-              </button>
+            <p className="woocommerce-form-row form-row form-row-wide">
+              <label className="woocommerce-form__label woocommerce-form__label-for-checkbox checkbox">
+                <input type="checkbox" className="woocommerce-form__input woocommerce-form__input-checkbox input-checkbox" checked={join} onChange={(e) => setJoin(e.target.checked)} />{" "}
+                <span>Join TNSF as a member (enter your membership details)</span>
+              </label>
             </p>
+            {join ? (
+              options.error ? (
+                <Notice kind="error">{options.error} <a href="#" onClick={(e) => { e.preventDefault(); options.retry(); }}>Try again</a></Notice>
+              ) : !options.options ? (
+                <p>Loading the membership form…</p>
+              ) : (
+                <MembershipSteps idPrefix="reg_member" options={options.options} values={member} onChange={setMember} onSubmit={registerWithMembership} submitLabel={busy === "register" ? "Registering…" : "Register and join"} busy={busy !== null} />
+              )
+            ) : (
+              <p className="woocommerce-form-row form-row">
+                <button type="submit" className="woocommerce-Button thm-btn thm-btn__2 woocommerce-button button woocommerce-form-register__submit" disabled={busy !== null}>
+                  <span className="btn-wrap"><span>{busy === "register" ? "Registering…" : "Register"}</span><span>{busy === "register" ? "Registering…" : "Register"}</span></span>
+                </button>
+              </p>
+            )}
           </form>
         </div>
       </div>
@@ -355,21 +392,102 @@ function EditAddress({ type, addressId, customer, onSaved }: { type: AddressType
   );
 }
 
+type MyMembership = Omit<MembershipValues, "age" | "willingToJoin" | "acceptTerms"> & { id: string; uniqueId: string; age: number; isActive: boolean; paymentStatus: string; canEdit: boolean; createdAt: string };
+
+/** The membership form, started from the saved membership or, for a new one, from the account's name and phone. */
+function MembershipEditor({ customer, saved, onSaved }: { customer: Customer; saved: MyMembership | null; onSaved: (m: MyMembership, text: string) => void }) {
+  const options = useMembershipOptions();
+  const [values, setValues] = useState<MembershipValues>(() =>
+    saved
+      ? { ...EMPTY_MEMBERSHIP, ...saved, age: String(saved.age || ""), willingToJoin: true, acceptTerms: false }
+      : { ...EMPTY_MEMBERSHIP, name: [customer.firstName, customer.lastName].filter(Boolean).join(" "), mobileNumber: /^\d{10}$/.test(customer.phone) ? customer.phone : "" }
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const d = await call<{ membership: MyMembership }>("/api/shop/account/membership", "PUT", membershipBody(values));
+      onSaved(d.membership, saved ? "Your membership details have been updated." : "Thank you. Your membership details have been sent to TNSF.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setBusy(false);
+    }
+  }
+
+  if (options.error) return <Notice kind="error">{options.error} <a href="#" onClick={(e) => { e.preventDefault(); options.retry(); }}>Try again</a></Notice>;
+  if (!options.options) return <p>Loading…</p>;
+  return (
+    <>
+      {error && <Notice kind="error">{error}</Notice>}
+      <MembershipSteps idPrefix="member" options={options.options} values={values} onChange={setValues} onSubmit={save} submitLabel={busy ? "Saving…" : saved ? "Save changes" : "Send membership details"} busy={busy} />
+    </>
+  );
+}
+
+/**
+ * My account → Membership: a new member fills in the steps; a member who has already sent them sees them filled in and
+ * may correct them until TNSF activates the membership, after which they are shown read-only.
+ */
+function MembershipTab({ customer }: { customer: Customer }) {
+  const [state, setState] = useState<{ loading: boolean; error: string; membership: MyMembership | null }>({ loading: true, error: "", membership: null });
+  const [ok, setOk] = useState("");
+  const load = useCallback(() => {
+    setState({ loading: true, error: "", membership: null });
+    call<{ membership: MyMembership | null }>("/api/shop/account/membership", "GET")
+      .then((d) => setState({ loading: false, error: "", membership: d.membership }))
+      .catch((e: unknown) => setState({ loading: false, error: e instanceof Error ? e.message : "Could not load your membership.", membership: null }));
+  }, []);
+  useEffect(load, [load]);
+
+  if (state.loading) return <p>Loading…</p>;
+  if (state.error) return <Notice kind="error">{state.error} <a href="#" onClick={(e) => { e.preventDefault(); load(); }}>Try again</a></Notice>;
+  const m = state.membership;
+  return (
+    <>
+      {ok && <Notice kind="message">{ok}</Notice>}
+      <h2>தமிழ்நாடு அறிவியல் இயக்கம் உறுப்பினர் படிவம் - TNSF Membership</h2>
+      {m && (
+        <p>
+          Membership number: <strong>{m.uniqueId || "—"}</strong> · Status: <strong>{m.isActive ? "Active" : "Waiting for TNSF to activate it"}</strong> · Payment: <strong>{m.paymentStatus}</strong>
+          {m.canEdit && <><br />You can correct your details below until TNSF activates your membership.</>}
+        </p>
+      )}
+      {m && !m.canEdit ? (
+        <table className="woocommerce-table shop_table">
+          <tbody>
+            {([["Name", m.name], ["Mobile", m.mobileNumber], ["District", m.district], ["Village / Town / City", m.city], ["Age", String(m.age)], ["Guardian", m.guardianName], ["Work location", m.workLocation], ["Address", m.residentialAddress], ["State", m.state], ["PIN code", m.pinCode]] as const).map(([k, v]) => (
+              <tr key={k}><th scope="row">{k}</th><td>{v || "—"}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <MembershipEditor key={m?.id ?? "new"} customer={customer} saved={m} onSaved={(saved, text) => { setState({ loading: false, error: "", membership: saved }); setOk(text); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      )}
+    </>
+  );
+}
+
 const NAV: { tab: Tab | "wishlist"; label: string; href: string }[] = [
   { tab: "dashboard", label: "Dashboard", href: "/my-account/" },
   { tab: "orders", label: "Orders", href: "/my-account/orders/" },
   { tab: "downloads", label: "Downloads", href: "/my-account/downloads/" },
   { tab: "edit-address", label: "Addresses", href: "/my-account/edit-address/" },
   { tab: "edit-account", label: "Account details", href: "/my-account/edit-account/" },
+  { tab: "membership", label: "Membership", href: "/my-account/membership/" },
   { tab: "wishlist", label: "Wishlist", href: "/wishlist/" },
 ];
 
 /**
- * "My account": login / register when signed out; when signed in, the
+ * "My account": login / register when signed out (with `standalone`, the /membership/ page: only the membership screen
+ * after sign-in); when signed in, the
  * dashboard, orders, downloads, addresses (and their edit forms) and account details. `notice` is a one-off success message (password reset on the
  * login form, "Address changed successfully." on Addresses).
  */
-export default function AccountView({ tab, addressType, addressId, notice }: { tab: Tab; addressType?: AddressType; addressId?: string; notice?: string }) {
+export default function AccountView({ tab, addressType, addressId, notice, standalone = false, next }: { tab: Tab; addressType?: AddressType; addressId?: string; notice?: string; standalone?: boolean; next?: "membership" }) {
   const router = useRouter();
   const [state, setState] = useState<{ loading: boolean; customer: Customer | null }>({ loading: true, customer: null });
 
@@ -379,9 +497,32 @@ export default function AccountView({ tab, addressType, addressId, notice }: { t
       .catch(() => setState({ loading: false, customer: null }));
   }, []);
 
-  if (state.loading) return <div className="woocommerce"><p>Loading…</p></div>;
-  if (!state.customer) return <LoginRegister notice={notice} onDone={(c) => { setState({ loading: false, customer: c }); void syncWishlist(); void syncCart(); router.refresh(); }} />;
+  // /membership/ signed out: log in or register first, then come back (`?next=membership`).
+  useEffect(() => {
+    if (state.loading) return;
+    if (standalone && !state.customer) router.replace("/my-account/?next=membership");
+    else if (!standalone && next === "membership" && state.customer) router.replace("/membership/");
+  }, [standalone, next, state.loading, state.customer, router]);
+
+  if (state.loading || (standalone && !state.customer)) return <div className="woocommerce"><p>Loading…</p></div>;
+  if (!state.customer) {
+    return (
+      <LoginRegister
+        notice={notice}
+        joinByDefault={tab === "membership" || next === "membership"}
+        onDone={(c) => {
+          void syncWishlist();
+          void syncCart();
+          if (next === "membership") { router.push("/membership/"); return; }
+          setState({ loading: false, customer: c });
+          router.refresh();
+        }}
+      />
+    );
+  }
   const c = state.customer;
+  // /membership/: the membership screen on its own, without the My account menu.
+  if (standalone) return <div className="woocommerce"><MembershipTab customer={c} /></div>;
 
   async function logout() {
     await call("/api/shop/account/logout", "POST", {}).catch(() => null);
@@ -426,6 +567,7 @@ export default function AccountView({ tab, addressType, addressId, notice }: { t
           <EditAddress key={`${addressType}-${addressId ?? "new"}`} type={addressType} addressId={addressId} customer={c} onSaved={() => router.push("/my-account/edit-address/?address-changed=true")} />
         )}
         {tab === "edit-account" && <EditAccount customer={c} onSaved={(n) => setState({ loading: false, customer: n })} />}
+        {tab === "membership" && <MembershipTab customer={c} />}
       </div>
     </div>
   );

@@ -56,6 +56,11 @@ const FORGOT_PASSWORD_SUBJECT = `Forgot Your Password? Let's Get You a New One`;
 //fields
 const SUPER_ADMIN_ROLE = `SUPER_ADMIN`;
 const SUPER_ADMIN_ROLE_NAME = `SUPER ADMIN`;
+// The old portal's staff roles below the super admin (state staff, district staff) and its members.
+const STATE_ADMIN_ROLE = `STATE_ADMIN`;
+const STATE_MEMBER_ROLE = `STATE_MEMBER`;
+const DISTRICT_ADMIN_ROLE = `DISTRICT_ADMIN`;
+const DISTRICT_MEMBER_ROLE = `DISTRICT_MEMBER`;
 // Website customers: a role with no access rights (see models/User.ts).
 const CUSTOMER_ROLE = `CUSTOMER`;
 const CREATE_ACCESS = "create";
@@ -165,6 +170,10 @@ const CONSTANT = {
   SUPER_ADMIN_ROLE,
   SUPER_ADMIN_ROLE_NAME,
   CUSTOMER_ROLE,
+  STATE_ADMIN_ROLE,
+  STATE_MEMBER_ROLE,
+  DISTRICT_ADMIN_ROLE,
+  DISTRICT_MEMBER_ROLE,
   CREATE_ACCESS,
   EDIT_ACCESS,
   DELETE_ACCESS,

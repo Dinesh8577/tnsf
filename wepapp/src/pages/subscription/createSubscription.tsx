@@ -533,7 +533,7 @@ const CreateSubscription = () => {
               label="District"
               name="districtId"
               colon={currentState?.isView}
-              rules={currentState?.isView ? [] : [{ required: true, message: "Please select a District!" }]}
+              // rules={currentState?.isView ? [] : [{ required: true, message: "Please select a District!" }]}
               required={false}
             >
               <Select
@@ -554,7 +554,7 @@ const CreateSubscription = () => {
               label="Subscription Mode"
               name="subscriptionMode"
               colon={currentState?.isView}
-              rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Subscription Mode!" }]}
+              // rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Subscription Mode!" }]}
               required={false}
             >
               <Select
@@ -576,7 +576,7 @@ const CreateSubscription = () => {
               label="Subscribe"
               name="productId"
               colon={currentState?.isView}
-              rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Subscribe!" }]}
+              // rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Subscribe!" }]}
               required={false}
             >
               <Select
@@ -597,7 +597,7 @@ const CreateSubscription = () => {
                 label="Test Type"
                 name="testType"
                 colon={currentState?.isView}
-                rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Test Type!" }]}
+                // rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Test Type!" }]}
                 required={false}
               >
                 <Select
@@ -619,7 +619,7 @@ const CreateSubscription = () => {
               label="Type"
               name="type"
               colon={currentState?.isView}
-              rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Type!" }]}
+              // rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Type!" }]}
               required={false}
             >
               <Select
@@ -734,7 +734,7 @@ const CreateSubscription = () => {
               label="Subscription Type"
               name="subscriptionType"
               colon={currentState?.isView}
-              rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Subscription Type!" }]}
+              // rules={currentState?.isView ? [] : [{ required: true, message: "Please select a Subscription Type!" }]}
               required={false}
             >
               <Select

@@ -26,14 +26,17 @@ src/
 │   │   ├── _hooks/  _lib/    #   cart, thumbnails, price formatting, site URL
 │   │   ├── uploads/          #   serves /uploads/... media files
 │   │   └── robots.txt/  sitemap.ts  globals.css  <pages>
-│   ├── admin/                # ADMIN: sign-in and the website editor
+│   ├── admin/                # ADMIN: sign-in, the dashboard and the website editor
 │   │   ├── (auth)/           #   sign-in, forgot password, set password
 │   │   ├── website/          #   page files (each renders a component from _components)
-│   │   ├── _components/      #   auth/, website/ (pages, page editor, media, banner / menu / footer settings)
+│   │   ├── _components/      #   auth/, dashboard/ (charts, record lists), districts/ (district list, add district), portal/ (placeholder pages), profile/ (profile, change password), users/ (users list, add user), website/ (pages, page editor, media, banner / menu / footer settings)
 │   │   └── _hooks/  _lib/    #   useAdminList, api(), TanStack Query client
 │   └── api/                  # API
-│       ├── account/          #   login, logout, forgot / reset password (admin sign-in)
+│       ├── account/          #   login, logout, forgot / reset password (admin sign-in); profile, profile picture, change password
 │       ├── cms/              #   the website editor: pages, revisions, media, settings, lookups, session
+│       ├── dashboard/        #   the admin dashboard: charts, records behind a bar, member activation
+│       ├── users/            #   the old portal's staff users: list, options, create, Excel / PDF export
+│       ├── districts/        #   the old portal's districts: list, options (state list: Tamil Nadu), create
 │       ├── shop/             #   checkout, payment check, customer accounts and orders
 │       ├── payments/         #   Razorpay webhook (shop payments)
 │       ├── contact/          #   the contact form
@@ -158,6 +161,16 @@ back to its session cookie so tests can keep the `Authorization: Bearer <token>`
   SKU, pictures from the media library, short description and description (cleaned HTML), in stock. New products are
   simple products with ids from 10,000,001 up, so reviews, the cart and orders work as for imported ones; a product with
   options imported from WooCommerce keeps its per-option prices. Search by name or SKU, filter by category or status.
+  **Subscriptions:** a product in the Subscriptions category (recognised by its id, `6b0fc958a9558e3e15221e6e`;
+  `isSubscription` in the categories API; the category itself cannot be edited or deleted, in the editor or the API)
+  has no single price: the form asks for a 1-year price and
+  a 10-year price, each with its own regular price (API fields `oneYearPrice`, `oneYearRegularPrice`, `tenYearPrice`,
+  `tenYearRegularPrice`, in rupees). They are stored on the product itself (paise) with `price` 0, no options, and
+  returned in the editor's product list and the shop's product list (`isSubscription` and the four prices, paise).
+  Taken out of Subscriptions, a product loses them and uses its single price. The shop and checkout do not sell
+  these period prices yet (a price-0 product cannot be bought online).
+  Product names are unique within a category (the same name may be used in another category); the address is made
+  from the name, with -2, -3… added when taken.
   API `/api/cms/products` (GET, POST) and `/api/cms/products/:id` (GET, PUT, DELETE).
 - **Product categories** (`/admin/website/categories`): create, rename, nest under a parent, re-address (products and
   sub-categories follow) and delete empty categories. Product counts on the shop's category list are kept up to date
@@ -172,6 +185,129 @@ back to its session cookie so tests can keep the `Authorization: Bearer <token>`
   PDF (SVG is refused), up to 8 MB.
 - **Sign-in** (`/admin/`), **forgot password** (`/admin/forgotPassword/`) and **set a new password**
   (`/admin/passwordSetup/?token=...`) are native pages. The reset e-mail links to `/admin/passwordSetup/`.
+
+## Admin dashboard
+
+The dashboard of the old member portal (`wepapp` / `webapi`), rebuilt in this app at **`/admin/website/dashboard`**
+(first item of the admin menu). It reads the old portal's collections (`subscription`, `subscriber`, `product`,
+`category`, `district`, `state`, `thulirforms`, `membership`) and is for super admins only; everything is limited to
+the admin's tenant (subscriptions through the tenant's districts).
+
+- Five column charts, each with its own district filter: **Subscription Status** (OnHold / Approved / New, live
+  subscriptions with status Active), **Expiring Subscriptions** (this month and the next five, Indian time),
+  **Thulir Members** and **TNSF Membership** (New = last 24 hours for Thulir, today for members; Active; InActive) and
+  **Subscription Analytics** (subscriptions per product, top 20).
+- Click a bar to list the records behind it: a paged table (10 / 20 / 50) whose rows open to show every detail, and
+  **Download Excel (CSV)** for all of them (at most 5000; cells that start like a formula are neutralised).
+- In a Thulir or member row, the pencil changes the status. Activating someone with no payment on record (pending, or
+  no payment details) needs the payment reference received (10–30 letters, digits, `-`, `_`, `/`), which marks the
+  payment completed.
+- API (super admin; view access to read, edit access to change a status): `GET /api/dashboard/districts`,
+  `GET /api/dashboard/charts/:chart?district=`, `GET /api/dashboard/charts/:chart/records?bar=&district=&page=&pageSize=`
+  (`&format=csv` to download), `PATCH /api/dashboard/thulir-members/:id` and `PATCH /api/dashboard/memberships/:id`
+  (`{ isActive, paymentReferenceId? }`). Tests: `tests/api/dashboard.test.js`.
+- Differences from the old dashboard: super admins see every district of their tenant (the old one showed super admins
+  "under development"); a TNSF Membership bar lists the members here instead of opening the old membership page; the
+  export is one CSV file that Excel opens instead of separate Excel and PDF files; charts are drawn without Highcharts.
+
+### Admin frame and old-portal menu
+
+The admin frame (`AdminShell`) copies the old portal's layout: a grey side menu headed **TNSF Admin Portal**, a white
+header with the page title, "Welcome, <name>" and the profile picture (a link to Profile), and the page on a white
+panel. The menu runs **Home page**, **Dashboard**, **Website** (All pages, Menu, footer & notice, Announcements,
+Products, Product categories, Reviews, Media library, and View website, which opens the site in a new tab),
+**Admin** (District List `/admin/website/districts`, Users List `/admin/website/users`), **Subscriptions**
+(Subscription List `/admin/website/subscriptions`, Membership List `/admin/website/memberships`, Thulir Members List
+`/admin/website/thulir`), **Profile** (`/admin/website/profile`) and **Sign out**. Users List, District List and Membership List are rebuilt (below); the other
+Admin and Subscriptions pages are placeholders (`_components/portal/PlaceholderPage.tsx`) until each screen is
+rebuilt. Menu entries live in the `NAV` list at the top of `AdminShell.tsx`.
+
+### Membership list
+
+`/admin/website/memberships` (super admin, like the dashboard): every TNSF membership of the tenant, from the old
+portal and from the website's membership form, newest first. Membership number, name, mobile, district, city, source
+(Website, with the account's e-mail, or Old portal), payment, status and joined date; a row opens to show everything
+the member filled in and the same Active / Inactive control as the dashboard. Search by name, mobile or membership
+number; filter by district, status and source; 10 / 20 / 50 per page. API `GET /api/dashboard/memberships`
+(`DashboardService.membershipList`).
+
+### Users list
+
+The old portal's users list and its create flow (`/admin/website/users`), served by `UserService`
+(`services/userService.ts`) for every staff role of the old portal, checked from the database on each call
+(`middleware/staffAccess.ts`, `requireStaff`).
+
+- **Who sees whom:** super admin, every staff user and member of the tenant and every website customer, with a
+  **Type** column and filter (Staff, Customer, Member; a customer who sent the membership form is a Member and shows
+  their membership number); state admin / state member, the staff of their state (state users, and district users
+  whose districts are in it); district admin / district member, the staff of their districts. Customers and members
+  belong to no state or district, so only the super admin sees them.
+- **List:** Name, Email, Role, Phone Number, Status, State, District (first district, "+N more" on hover); search by
+  name (every word), email and phone; district filter (only the caller's districts); sort by name, email, role or phone;
+  5 / 10 / 20 / 50 per page.
+- **Exports:** Excel (`.xlsx`, `exceljs`) and PDF (A4 landscape, `pdfkit`) built in the service with the list's filters
+  and order, at most 5000 rows, columns as the old portal: First Name, Last Name, Email, Role, Phone Number, Status,
+  State, District.
+- **Add New User** (State / District, shown with create access): First Name, Last Name, Email Address, Phone Number,
+  Role, Permissions (View always), Password, Assigned State (state users; fixed to their own for state staff) and
+  Assigned Districts (with Select All). Choosing State Admin ticks every permission and district, as before.
+- **Role rules (old portal):** super admin and state admin may create state admin, state member, district admin and
+  district member; state member: state member and district roles; district admin: district roles; district member:
+  district member only. District staff cannot create state users; state staff stay in their state; districts must be
+  active, in the tenant, within the creator's districts and (for state users) in the chosen state; e-mail addresses are
+  unique.
+- **API:** `GET /api/users`, `POST /api/users`, `GET /api/users/options`, `GET /api/users/export?format=xlsx|pdf`.
+  Tests: `tests/api/users.test.js`.
+- **Differences from the old portal:** a creator cannot give a permission they do not have themselves; the export is
+  built on the server (one request) instead of in the browser; the search is one filter bar above the table instead of
+  a search box per column; no address record is made for a new staff user. Edit, view and deactivate are not rebuilt yet.
+- The admin frame still admits super admins only, so today only super admins reach this screen; the API already
+  answers state and district staff (for example the mobile app).
+
+### Profile
+
+The old portal's Profile page (`/admin/website/profile`), served by `ProfileService` (`services/profileService.ts`)
+for any staff role with common access (`requireStaff`), always on the signed-in person's own record. It reads the
+existing `user`, `userRole` and `profileImage` data of the old portal.
+
+- **Shows:** the picture (or the first letter of the name), name and role; Personal Information: First Name, Last
+  Name, User Role and Email (read-only), Gender, Date of Birth, Phone Number, Contact Number, User State and Assigned
+  Districts (read-only). "Edit profile" reloads the details and unlocks the fields; "Save changes" / "Cancel".
+- **Rules:** first and last name required (at most 50); gender Male, Female or Transgender; date of birth required, at
+  least 18 years ago (the user model's rule); phone number 10 digits; contact number 8 to 12 digits or empty.
+- **Picture:** JPG, PNG, GIF or WebP up to 2 MB, checked by its content, kept in `profileImage` (one per person) and
+  served only to its owner with the type found in the file. The header avatar shows it too.
+- **Change Password:** current password, new password (the strong-password rule) and confirmation. Afterwards every
+  session of the account ends (`passwordChangedAt`), this one too, and the page signs the person out to sign in again.
+  At most 10 attempts per 15 minutes; a wrong current password answers 400.
+- **API:** `GET`/`PATCH /api/account/profile`, `GET`/`PUT /api/account/profile/picture`, `POST /api/account/change-password`.
+  Tests: `tests/api/profile.test.js`.
+- **Differences from the old portal:** Change Password opens in a dialog instead of its own page and signs the person
+  out afterwards; Transgender can be chosen (the old API allowed it, its form did not); the contact number is optional
+  and takes 8 to 12 digits as the old API did; the avatar without a picture is drawn here instead of fetched from
+  ui-avatars.com, so the name is not sent to an outside service.
+
+### District list
+
+The old portal's District List and Add New District (`/admin/website/districts`, `/admin/website/districts/add`), served
+by `DistrictService` (`services/districtService.ts`) for every staff role, checked from the database on each call
+(`requireStaff`).
+
+- **Who sees which districts:** super admin, every district of the tenant; state staff, their state's; district staff,
+  the state of their (first) district, as in the old portal. Active and inactive districts are both listed.
+- **List:** District Code, District Name, State Name, Status, Created Date; "Search Here" box matching the start of the
+  code or name (any case); sort by code or name; 5 / 10 / 25 / 50 per page (5 by default); "N Total".
+- **State is fixed to Tamil Nadu:** the state list (`GET /api/districts/options`) holds one state, Tamil Nadu, read
+  from the `state` collection by its code `TN` in the caller's tenant. The form shows it locked, and the server always
+  saves new districts to it, whatever state is sent. If Tamil Nadu is missing or inactive, the form says so and the API
+  answers 404.
+- **Add New District** (shown with create access): District Code (3 or 4 capital letters, typed letters are made
+  capital), District Name (letters and spaces, at most 50, saved in title case), State Code (locked). The code must be
+  unused in the tenant (even by a closed district); the name must not belong to another active district (any case).
+  State and district staff may add only to their own state, so only Tamil Nadu staff and the super admin can add.
+- **API:** `GET /api/districts`, `POST /api/districts`, `GET /api/districts/options`. Tests: `tests/api/districts.test.js`.
+- **Differences from the old portal:** search, sorting and paging run on the server; the state cannot be chosen (always
+  Tamil Nadu). Edit, delete and restore (the old row checkbox) are not rebuilt yet.
 
 ## Shop checkout and payments
 
@@ -190,10 +326,26 @@ back to its session cookie so tests can keep the `Authorization: Bearer <token>`
 
 - `/my-account/` (login / register, then dashboard, `/orders/`, `/downloads/`, `/edit-address/` with
   `/edit-address/billing/`, `/edit-address/shipping/` (new) and `/edit-address/shipping/<id>/`, `/edit-account/`, `/lost-password/`) uses WooCommerce's markup, with the live menu
-  (Dashboard, Orders, Downloads, Addresses, Account details, Wishlist, Log out). The API is
+  (Dashboard, Orders, Downloads, Addresses, Account details, Membership, Wishlist, Log out; Membership is ours, see
+  below). The API is
   `/api/shop/account/{login,register,logout,me,orders,cart,wishlist,lost-password,reset-password}` and
   `PUT /api/shop/account/address/billing`, `/api/shop/account/addresses` (`GET`, `POST`) and `/api/shop/account/addresses/:id` (`PUT`, `DELETE`). Every one serves the website (cookie) and the mobile app (bearer
   token) alike; the catalogue is `/api/shop/{products,products/:slug,categories,home}` for both.
+- **TNSF membership** (`/membership/`, the page on its own and the link to put in the menu; the same screen is My
+  account → Membership, `/my-account/membership/`): the old portal's membership form
+  (`wepapp` `membershipForm.tsx`) in six steps with Next / Previous, bilingual labels, and at the end "Willing to join
+  as a TNSF member" and "I accept the terms and conditions" (both required). Signed out, the page shows Login and
+  Register with **Join TNSF as a member** already ticked: registering then sends the membership too (one request; if
+  the membership details are wrong or the mobile number is taken, no account is made). `/membership/` signed out
+  sends the visitor to `/my-account/?next=membership` (Login, and Register with the option ticked); after logging in
+  or registering they are taken back to `/membership/`. The ordinary register form (`/my-account/`) has the same
+  option, unticked. A member who has already sent the form sees it filled in and may correct it until TNSF activates
+  the membership; after that it is shown read-only. Saved in the old portal's `membership` collection (so the admin
+  dashboard counts it) with the customer's `userId` (one membership per customer, one per mobile number), tenant
+  `T001`, a membership number made from the district code and a running number (as the old portal did), `status: NEW`,
+  `isActive: false` and `paymentStatus: Pending`. The ₹30 fee is **not** collected yet. API: `GET
+  /api/shop/membership/options` (districts and choices, public), `GET` / `PUT /api/shop/account/membership`, and
+  `membership` in `POST /api/shop/account/register`.
 - Saved addresses: checkout starts from the saved billing address. Downloads always shows WooCommerce's empty state (no
   product is downloadable). the hearts on product cards (`woosw-btn`) save products
   to a wishlist (`_hooks/useWishlist.ts`): kept in the browser for visitors, like WPC Smart Wishlist, and on the account once
@@ -314,6 +466,8 @@ Requested on purpose; everything else copies the live site.
   in the theme colour. Both toggle: a second click removes the product from the cart or the wishlist. Quantities are
   changed on the product page or the cart page (products with options open the product page).
 - The product page has the same wishlist heart beside "Add to cart" (toggle, filled when saved).
+- My account has a Membership tab (`/my-account/membership/`), and the register form a "Join TNSF as a member" option
+  that shows the membership form (see "TNSF membership").
 - On the product page the Reviews tab shows the reviews on the left and the review form on the right (stacked on phones).
 - The product-card hearts save a wishlist (the live hearts belong to a wishlist plugin whose page shows a different one).
 

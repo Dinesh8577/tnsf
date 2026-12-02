@@ -8,7 +8,7 @@ import LostPassword from "@/app/(site)/_components/shop/LostPassword";
 // "same-origin": a reset link's key is in the address, and must not leak to other sites through the Referer header.
 export const metadata: Metadata = { title: "My account", robots: { index: false }, referrer: "same-origin" };
 
-const TABS = ["orders", "downloads", "edit-address", "edit-account", "lost-password"] as const;
+const TABS = ["orders", "downloads", "edit-address", "edit-account", "membership", "lost-password"] as const;
 const ADDRESS_TYPES = ["billing", "shipping"] as const;
 
 type Props = { params: Promise<{ tab?: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -46,7 +46,9 @@ export default async function MyAccountPage({ params, searchParams }: Props) {
       route.current === "dashboard" && query["password-reset"] === "true" ? "Your password has been reset successfully."
       : route.current === "edit-address" && !("addressType" in route) && query["address-changed"] === "true" ? "Address changed successfully."
       : undefined;
-    content = <AccountView tab={route.current as Tab} addressType={"addressType" in route ? route.addressType : undefined} addressId={"addressId" in route ? route.addressId : undefined} notice={notice} />;
+    // Only a known page is accepted as where to go after signing in (never an outside address).
+    const next = one(query.next) === "membership" ? "membership" : undefined;
+    content = <AccountView next={next} tab={route.current as Tab} addressType={"addressType" in route ? route.addressType : undefined} addressId={"addressId" in route ? route.addressId : undefined} notice={notice} />;
   }
 
   return (

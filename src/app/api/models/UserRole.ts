@@ -13,6 +13,20 @@ const UserRoleSchema = new mongoose.Schema<any>({
     type: mongoose.Types.ObjectId,
     ref: CONSTANT.COLLECTION_ROLE,
   },
+  // Where a staff member works (old portal): state staff have stateId, district staff districtIds. districtId is the
+  // single district of records made before districtIds existed.
+  stateId: {
+    type: mongoose.Types.ObjectId,
+    ref: "State",
+  },
+  districtId: {
+    type: mongoose.Types.ObjectId,
+    ref: "District",
+  },
+  districtIds: [{
+    type: mongoose.Types.ObjectId,
+    ref: "District",
+  }],
   access: {
     type: [String],
     enum: [CONSTANT.CREATE_ACCESS, CONSTANT.VIEW_ACCESS, CONSTANT.EDIT_ACCESS, CONSTANT.DELETE_ACCESS ,CONSTANT.COMMON_ACCESS ,CONSTANT.APPROVE_ACCESS],

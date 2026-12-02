@@ -42,6 +42,12 @@ const summary = (p: SiteProductDoc) => ({
   image: absolute(p.images?.[0]?.src),
   categories: p.categories ?? [],
   url: absolute(`/product/${p.slug}/`),
+  // Subscriptions (price 0): the 1-year and 10-year prices, in paise; null for other products.
+  isSubscription: typeof p.oneYearPrice === "number",
+  oneYearPrice: p.oneYearPrice ?? null,
+  oneYearRegularPrice: p.oneYearRegularPrice ?? null,
+  tenYearPrice: p.tenYearPrice ?? null,
+  tenYearRegularPrice: p.tenYearRegularPrice ?? null,
 });
 
 const int = (v: string | null, min: number, max: number, fallback: number) => {
