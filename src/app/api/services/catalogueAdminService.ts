@@ -10,18 +10,14 @@ const FIRST_NEW_PRODUCT = 10_000_000;
 const PER_PAGE = 20;
 const MAX_IMAGES = 12;
 /**
- * Products in this category (Subscriptions) are sold as a 1-year or a 10-year subscription instead of at one price: they
- * are stored as a product with two options, so the product page, cart and checkout price them like any other option.
- * Matched by id. Editors cannot change or delete this category (see refuseSubscriptionCategory).
+ * Products in this category (Subscriptions) are sold for 1 year or 10 years: their `price` is 0 and the four period prices
+ * are stored on the product itself (see SiteProduct). Matched by id. Editors cannot change or delete this category
+ * (see refuseSubscriptionCategory).
  */
 const SUBSCRIPTION_CATEGORY_ID = "6b0fc958a9558e3e15221e6e";
-const PLAN_ATTRIBUTE = "Subscription";
-const PLANS = [
-  { key: "oneYear", slug: "1-year", name: "1 Year", label: "1-year" },
-  { key: "tenYear", slug: "10-years", name: "10 Years", label: "10-year" },
-] as const;
-type PlanKey = (typeof PLANS)[number]["key"];
-type PlanPrices = Record<PlanKey, { price: number; regularPrice: number }>;
+type PlanKey = "oneYear" | "tenYear";
+type PlanPrices = { oneYearPrice: number; oneYearRegularPrice: number; tenYearPrice: number; tenYearRegularPrice: number };
+const NO_PLAN = { oneYearPrice: undefined, oneYearRegularPrice: undefined, tenYearPrice: undefined, tenYearRegularPrice: undefined };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : "");
 
@@ -67,18 +63,13 @@ function planPrice(input: Record<string, unknown>, key: PlanKey, label: string) 
   return { price, regularPrice };
 }
 
-/** The two options of a subscription product. Option ids come from the product id so they stay the same on every save (carts refer to them). */
-function planOptions(wpId: number, prices: PlanPrices, sku: string, inStock: boolean) {
-  return {
-    type: "variable" as const,
-    price: prices.oneYear.price,
-    regularPrice: prices.oneYear.regularPrice,
-    attributes: [{ name: PLAN_ATTRIBUTE, options: PLANS.map((p, i) => ({ name: p.name, slug: p.slug, isDefault: i === 0 })) }],
-    variations: PLANS.map((p, i) => ({ wpId: wpId * 10 + i + 1, menuOrder: i, attributes: { [PLAN_ATTRIBUTE]: p.slug }, ...prices[p.key], sku: sku || undefined, inStock })),
-  };
+/** Both periods' prices, in paise. */
+function planPrices(input: Record<string, unknown>): PlanPrices {
+  const one = planPrice(input, "oneYear", "1-year"), ten = planPrice(input, "tenYear", "10-year");
+  return { oneYearPrice: one.price, oneYearRegularPrice: one.regularPrice, tenYearPrice: ten.price, tenYearRegularPrice: ten.regularPrice };
 }
 
-const isPlanProduct = (p: Pick<ISiteProduct, "type" | "attributes">) => p.type === "variable" && p.attributes?.length === 1 && p.attributes[0].name === PLAN_ATTRIBUTE;
+const isPlanProduct = (p: { oneYearPrice?: number | null }) => typeof p.oneYearPrice === "number";
 
 /** The Subscriptions category drives subscription pricing, so editors may not change or delete it. */
 function refuseSubscriptionCategory(id: string): void {
@@ -96,19 +87,35 @@ const toCategory = (c: { _id: unknown; slug: string; name: string; parentSlug?: 
   id: String(c._id), slug: c.slug, name: c.name, parentSlug: c.parentSlug || null, image: c.image ?? "", count: c.count ?? 0, isSubscription: String(c._id) === SUBSCRIPTION_CATEGORY_ID,
 });
 
-type ProductRow = Pick<ISiteProduct, "wpId" | "slug" | "name" | "type" | "sku" | "price" | "regularPrice" | "inStock" | "images" | "categories" | "isActive" | "attributes" | "variations" | "updatedAt"> & { _id: unknown };
+type ProductRow = Pick<ISiteProduct, "wpId" | "slug" | "name" | "type" | "sku" | "price" | "regularPrice" | "inStock" | "images" | "categories" | "isActive" | "variations" | "updatedAt" | "oneYearPrice" | "oneYearRegularPrice" | "tenYearPrice" | "tenYearRegularPrice"> & { _id: unknown };
+
+const rupeesOrNull = (v: number | undefined | null) => (typeof v === "number" ? v / 100 : null);
 
 /** Rupee prices of a subscription product's two periods, or nulls for any other product. */
-function planFields(p: ProductRow) {
-  const isPlan = isPlanProduct(p);
-  const of = (slug: string) => (isPlan ? p.variations.find((x) => x.attributes?.[PLAN_ATTRIBUTE] === slug) : undefined);
-  const one = of(PLANS[0].slug), ten = of(PLANS[1].slug);
-  return {
-    oneYearPrice: one ? one.price / 100 : null,
-    oneYearRegularPrice: one ? (one.regularPrice ?? one.price) / 100 : null,
-    tenYearPrice: ten ? ten.price / 100 : null,
-    tenYearRegularPrice: ten ? (ten.regularPrice ?? ten.price) / 100 : null,
-  };
+const planFields = (p: ProductRow) => ({
+  oneYearPrice: rupeesOrNull(p.oneYearPrice),
+  oneYearRegularPrice: rupeesOrNull(p.oneYearRegularPrice),
+  tenYearPrice: rupeesOrNull(p.tenYearPrice),
+  tenYearRegularPrice: rupeesOrNull(p.tenYearRegularPrice),
+});
+
+/** Product names are unique within a category (the same name may be used in different categories). */
+async function refuseDuplicateName(name: string, categories: string[], selfId?: string): Promise<void> {
+  const clash = await SiteProduct.findOne({ name, categories: { $in: categories }, ...(selfId ? { _id: { $ne: selfId } } : {}) })
+    .collation({ locale: "en", strength: 2 }).select("categories").lean();
+  if (!clash) return;
+  const shared = clash.categories.find((c) => categories.includes(c));
+  const cat = shared ? (await SiteCategory.findOne({ slug: shared }).select("name").lean())?.name ?? shared : "this category";
+  throw new ApiError(`A product named “${name}” already exists in “${cat}”. Choose another name.`, 409);
+}
+
+/** The product address: the one typed (must be free), or one made from the name with -2, -3… added when it is taken. */
+async function freeSlug(slug: string, typed: boolean, selfId?: string): Promise<string> {
+  const taken = (s: string) => SiteProduct.exists({ slug: s, ...(selfId ? { _id: { $ne: selfId } } : {}) });
+  if (!(await taken(slug))) return slug;
+  if (typed) throw new ApiError("Another product already uses this address.", 409);
+  for (let n = 2; n < 100; n++) if (!(await taken(`${slug}-${n}`))) return `${slug}-${n}`;
+  throw new ApiError("Another product already uses this address. Type a different address.", 409);
 }
 
 const toRow = (p: ProductRow) => ({
@@ -211,7 +218,7 @@ export class CatalogueAdminService {
     if (opts.status === "active") filter.isActive = true;
     else if (opts.status === "hidden") filter.isActive = false;
     const [rows, total] = await Promise.all([
-      SiteProduct.find(filter).select("wpId slug name type sku price regularPrice inStock images categories isActive attributes variations updatedAt").sort({ updatedAt: -1 }).skip((page - 1) * PER_PAGE).limit(PER_PAGE).lean(),
+      SiteProduct.find(filter).select("wpId slug name type sku price regularPrice inStock images categories isActive variations updatedAt oneYearPrice oneYearRegularPrice tenYearPrice tenYearRegularPrice").sort({ updatedAt: -1 }).skip((page - 1) * PER_PAGE).limit(PER_PAGE).lean(),
       SiteProduct.countDocuments(filter),
     ]);
     return { items: rows.map((r) => toRow(r as ProductRow)), total, page, perPage: PER_PAGE };
@@ -234,14 +241,15 @@ export class CatalogueAdminService {
     const found = (await SiteCategory.find({ slug: { $in: wanted } }).select("slug").lean()).map((c) => c.slug);
     if (found.length !== wanted.length) throw new ApiError("One of the chosen categories no longer exists. Reload and try again.", 400);
     const subSlug = await subscriptionSlug();
-    // A subscription is priced per period; its single price is the 1-year one (lists and sorting use it).
-    const plans: PlanPrices | null = subSlug && wanted.includes(subSlug) ? { oneYear: planPrice(input, "oneYear", PLANS[0].label), tenYear: planPrice(input, "tenYear", PLANS[1].label) } : null;
-    const price = plans ? plans.oneYear.price : paise(input.price, "Price");
-    const regularPrice = plans ? plans.oneYear.regularPrice : paise(input.regularPrice, "Regular price") || price;
+    // A subscription has no single price (0): it is sold at its 1-year or 10-year price.
+    const plans: PlanPrices | null = subSlug && wanted.includes(subSlug) ? planPrices(input) : null;
+    const price = plans ? 0 : paise(input.price, "Price");
+    const regularPrice = plans ? 0 : paise(input.regularPrice, "Regular price") || price;
     if (regularPrice < price) throw new ApiError("The regular price cannot be below the selling price.", 400);
     const images = (Array.isArray(input.images) ? input.images : []).slice(0, MAX_IMAGES).map(cleanImage).filter(Boolean);
     return {
       plans,
+      isSlugTyped: Boolean(text(input.slug, 200)),
       name, slug, price, regularPrice, categories: wanted,
       sku: text(input.sku, 60),
       inStock: input.inStock !== false,
@@ -254,12 +262,12 @@ export class CatalogueAdminService {
 
   static async createProduct(input: Record<string, unknown>) {
     await dbConnect();
-    const { plans, ...data } = await this.cleanProduct(input);
-    if (await SiteProduct.exists({ slug: data.slug })) throw new ApiError("Another product already uses this address.", 409);
+    const { plans, isSlugTyped, ...data } = await this.cleanProduct(input);
+    await refuseDuplicateName(data.name, data.categories);
+    data.slug = await freeSlug(data.slug, isSlugTyped);
     const last = await SiteProduct.findOne().sort({ wpId: -1 }).select("wpId").lean();
     const wpId = Math.max(last?.wpId ?? 0, FIRST_NEW_PRODUCT) + 1;
-    const shape = plans ? planOptions(wpId, plans, data.sku, data.inStock) : { type: "simple" as const, attributes: [], variations: [] };
-    const p = await SiteProduct.create({ ...data, ...shape, wpId, currency: "INR" });
+    const p = await SiteProduct.create({ ...data, ...(plans ?? {}), wpId, type: "simple", currency: "INR", attributes: [], variations: [] });
     await recount();
     return this.product(String(p._id));
   }
@@ -267,18 +275,19 @@ export class CatalogueAdminService {
   static async updateProduct(id: string, input: Record<string, unknown>) {
     if (!isValidObjectId(id)) throw new ApiError("Product not found", 404);
     await dbConnect();
-    const cur = await SiteProduct.findById(id).select("wpId slug type attributes").lean();
+    const cur = await SiteProduct.findById(id).select("slug type").lean();
     if (!cur) throw new ApiError("Product not found", 404);
-    const { plans, ...data } = await this.cleanProduct(input);
-    if (data.slug !== cur.slug && (await SiteProduct.exists({ slug: data.slug }))) throw new ApiError("Another product already uses this address.", 409);
+    const { plans, isSlugTyped, ...data } = await this.cleanProduct(input);
+    await refuseDuplicateName(data.name, data.categories, id);
+    if (data.slug !== cur.slug) data.slug = await freeSlug(data.slug, isSlugTyped, id);
     const { price, regularPrice, ...rest } = data;
     let set: Record<string, unknown>;
-    if (plans) set = { ...rest, ...planOptions(cur.wpId, plans, data.sku, data.inStock) };
-    // Taken out of Subscriptions: back to one price.
-    else if (isPlanProduct(cur)) set = { ...rest, price, regularPrice, type: "simple", attributes: [], variations: [] };
+    if (plans) set = { ...rest, ...plans, price, regularPrice };
     // Any other product with options is priced per option (imported from WooCommerce); its options are left as they are.
-    else set = cur.type === "variable" ? rest : { ...rest, price, regularPrice };
-    await SiteProduct.updateOne({ _id: id }, { $set: set });
+    else if (cur.type === "variable") set = rest;
+    else set = { ...rest, price, regularPrice };
+    // Out of Subscriptions (or never in it): no period prices.
+    await SiteProduct.updateOne({ _id: id }, plans ? { $set: set } : { $set: set, $unset: NO_PLAN });
     await recount();
     return this.product(id);
   }

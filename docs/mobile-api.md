@@ -36,7 +36,7 @@ default). When a signed-in call answers `401`, delete the sign-in token, go back
 | Method and path | Body | Answer `data` |
 |---|---|---|
 | `POST /api/shop/account/login` | `{ username, password }` (username or e-mail) | `{ token, tokenType, expiresIn, customer }` |
-| `POST /api/shop/account/register` | `{ email, username?, password }` (8+ characters) | same, status 201 |
+| `POST /api/shop/account/register` | `{ email, username?, password, membership? }` (8+ characters) | same, status 201. `membership` (the membership form, see below) also makes the new customer a TNSF member; if it is wrong, no account is made |
 | `POST /api/mobile/v1/auth/staff/login` | `{ email, password }` | `{ token, tokenType, expiresIn, user: { role, access, ... }, canEditSite }` |
 | `GET /api/mobile/v1/me` | | `{ type: "customer", customer }` or `{ type: "staff", user, canEditSite }` |
 
@@ -93,6 +93,9 @@ Products with options (`hasOptions: true`): the buyer picks one option per `attr
 | `PUT /api/shop/account/addresses/:id` | same as POST, without `type` | changes it (`isDefault: true` makes it the default); answers `{ billing, shipping }` |
 | `DELETE /api/shop/account/addresses/:id` | | hides it (past orders keep their copy); if it was the default, the newest one left takes over; answers `{ billing, shipping }` |
 | `POST /api/shop/account/lost-password` | `{ user_login }` | e-mails a reset link (opens the website) |
+| `GET /api/shop/membership/options` | | no sign-in needed: `{ districts: [name], occupations, interests, participations }` (each choice `{ value, label }`) for the membership form |
+| `GET /api/shop/account/membership` | | `{ membership }` (null when none): `{ id, uniqueId, mobileNumber, name, district, city, age, guardianName, occupation, workLocation, residentialAddress, state, pinCode, interestedArea, participation, isActive, paymentStatus, canEdit }`. Fill the form from it |
+| `PUT /api/shop/account/membership` | `{ mobileNumber, name, district, city, age, guardianName?, occupation, workLocation, residentialAddress, state, pinCode, interestedArea?, participation?, willingToJoin: true, acceptTerms: true }` | 201 the first time, 200 when corrected; 409 once `canEdit` is false or when the mobile number is another member's |
 | `POST /api/shop/reviews` | `{ product: slug, rating: 1-5, comment }` (+ `author`, `email` when not signed in) | waits for an admin's approval |
 | `POST /api/contact` | `{ name, email, phone?, subject?, message }` | no sign-in needed |
 

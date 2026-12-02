@@ -6,6 +6,8 @@ import District from "../models/District";
 import Membership, { type IMembership } from "../models/Membership";
 import Subscription, { type ISubscription } from "../models/Subscription";
 import ThulirMember, { type IThulirMember } from "../models/ThulirMember";
+import User from "../models/User";
+import { escapeRegex } from "../utils/helpers";
 
 const DASHBOARD_CHARTS = ["subscription-status", "expiring", "thulir", "membership", "topics"] as const;
 type DashboardChart = (typeof DASHBOARD_CHARTS)[number];
@@ -346,5 +348,41 @@ export class DashboardService {
     const saved = await model.findOneAndUpdate(filter, { $set: update }, { new: true }).lean();
     if (!saved) throw new ApiError("This member could not be found.", 404);
     return kind === "thulir" ? toThulirRow(saved as IThulirMember) : toMembershipRow(saved as IMembership);
+  }
+
+  /**
+   * Membership List: the tenant's memberships, newest first, with search (name, mobile or membership number), district,
+   * status and source filters. Website members carry the e-mail of the account that sent the form.
+   */
+  static async membershipList(viewer: DashboardViewer, opts: { q?: string | null; district?: string | null; status?: string | null; source?: string | null; page?: number; pageSize?: number }) {
+    const scope = await scopeFor(viewer, opts.district);
+    const filter: Record<string, unknown> = memberBase(scope);
+    const q = (opts.q ?? "").trim().slice(0, 100);
+    if (q) {
+      const re = { $regex: escapeRegex(q), $options: "i" };
+      filter.$or = [{ name: re }, { mobileNumber: re }, { uniqueId: re }];
+    }
+    if (opts.status === "active") filter.isActive = true;
+    else if (opts.status === "inactive") filter.isActive = false;
+    if (opts.source === "website") filter.userId = { $exists: true };
+    else if (opts.source === "portal") filter.userId = { $exists: false };
+    const pageSize = PAGE_SIZES.includes(Number(opts.pageSize)) ? Number(opts.pageSize) : PAGE_SIZES[0];
+    const page = Math.max(1, Math.min(10_000, Math.floor(Number(opts.page)) || 1));
+    const [docs, total] = await Promise.all([
+      Membership.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
+      Membership.countDocuments(filter),
+    ]);
+    const userIds = docs.map((d) => d.userId).filter((id): id is Types.ObjectId => !!id);
+    const users = userIds.length ? await User.find({ _id: { $in: userIds } }).select("email").lean() : [];
+    const emailOf = new Map(users.map((u) => [String(u._id), s(u.email)]));
+    const items = docs.map((d) => ({
+      ...toMembershipRow(d),
+      state: s(d.state),
+      interestedArea: s(d.interestedArea),
+      participation: s(d.participation),
+      accountEmail: d.userId ? emailOf.get(String(d.userId)) ?? "" : "",
+      source: d.userId ? ("website" as const) : ("portal" as const),
+    }));
+    return { items, total, page, pageSize };
   }
 }

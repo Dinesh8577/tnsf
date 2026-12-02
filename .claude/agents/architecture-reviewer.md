@@ -22,14 +22,13 @@ the rule it breaks.
    (`destroyOnHidden`); public pages use Server Components and editor-managed content comes from the database.
 4. **Standards**: strict TypeScript without new `any`; `@/` imports; no unused code, commented-out code or `console.log`;
    names follow the rulebook; comments explain why; no unnecessary dependency.
-5. **Tests**: new endpoints covered for 401, 403, happy path, 400, 404/out-of-scope and the security rules relied on; tests
-   assert real behaviour and create their own data (no early `return` when data is missing).
+5. **Tests**: not required and not to be flagged as missing; Tests are not written, updated or run unless the user asks (user's instruction).
 6. **Hygiene and docs**: no scratch files or unused assets/exports/scripts; README updated; the sign-in routes
    keep their original response shape.
 
 ## How to work
 
-- Look at the changed files first, then the code they call. Run `npm run typecheck` and the relevant tests when useful.
+- Look at the changed files first, then the code they call. Run `npm run typecheck` when useful; do not run tests unless the user asks.
 - Report only real problems you verified in the code, most severe first. For each: file and line, the rule broken,
   what goes wrong, and the fix. Group as **Must fix**, **Should fix**, **Nice to have**.
 - End with a one-line verdict: **Approve**, **Approve with changes**, or **Do not merge**, and what you did not check.

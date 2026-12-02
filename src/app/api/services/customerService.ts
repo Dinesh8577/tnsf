@@ -12,6 +12,7 @@ import { Customer, type IAddress, type ICustomer } from "../models/User";
 import UserRole from "../models/UserRole";
 import CONSTANT from "../utils/const";
 import { sendMailToClient } from "./emailService";
+import { MembershipService } from "./membershipService";
 import { cleanShippingAddress } from "./userAddressService";
 import { signCustomerToken, verifyCustomerToken } from "../utils/jwt";
 import { verifyWordPressPassword } from "../utils/wpPassword";
@@ -94,7 +95,11 @@ export class CustomerService {
     return c;
   }
 
-  static async register(input: { email?: unknown; username?: unknown; password?: unknown }) {
+  /**
+   * Creates a customer account. With `membership` (the membership form, "Join TNSF as a member"), the details are checked
+   * before the account is made and saved as the new customer's membership; if that fails, the account is not kept.
+   */
+  static async register(input: { email?: unknown; username?: unknown; password?: unknown; membership?: unknown }) {
     const email = str(input.email, 120).toLowerCase();
     const password = typeof input.password === "string" ? input.password : "";
     let login = str(input.username, 60).toLowerCase();
@@ -107,6 +112,7 @@ export class CustomerService {
     // E-mail addresses are unique across staff and customers (one users collection).
     if (await Customer.exists({ email }).collation(ANY_CASE)) throw new ApiError("An account is already registered with your email address. Please log in.", 409);
     if (await Customer.exists({ isCustomer: true, login })) throw new ApiError("An account is already registered with that user name. Please choose another.", 409);
+    const member = input.membership ? await MembershipService.clean(input.membership, null) : null;
     const last = await Customer.findOne({ isCustomer: true }).sort({ wpId: -1 }).select("wpId").lean();
     const wpId = Math.max(last?.wpId ?? 0, FIRST_NEW_ID) + 1;
     const c = await Customer.create({
@@ -114,6 +120,15 @@ export class CustomerService {
       passwordHash: await bcrypt.hash(password, COST), passwordChangedAt: new Date(), registeredAt: new Date(),
     });
     await this.grantCustomerRole(c._id);
+    if (member) {
+      try {
+        await MembershipService.create(c._id, member);
+      } catch (e) {
+        await UserRole.deleteOne({ userId: c._id });
+        await Customer.deleteOne({ _id: c._id });
+        throw e;
+      }
+    }
     return c;
   }
 

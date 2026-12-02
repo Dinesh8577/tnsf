@@ -6,6 +6,7 @@ import dbConnect from "@/lib/mongoose";
 import { ApiError } from "../middleware/errorHandler";
 import type { StaffRole, StaffViewer } from "../middleware/staffAccess";
 import District from "../models/District";
+import Membership from "../models/Membership";
 import Role from "../models/Role";
 import State from "../models/State";
 import User from "../models/User";
@@ -15,11 +16,14 @@ import { escapeRegex } from "../utils/helpers";
 
 type UserKind = "state" | "district";
 type DistrictRef = { id: string; name: string };
+/** Staff of the old portal, a website customer, or a member (old-portal MEMBER role, or a customer who sent the membership form). */
+type UserType = "staff" | "customer" | "member";
 type UserRow = {
   id: string; firstName: string; lastName: string; name: string; email: string; phoneNumber: string;
   role: string; roleName: string; isActive: boolean; stateName: string; districts: DistrictRef[];
+  type: UserType; membershipNumber: string;
 };
-type ListQuery = { page?: unknown; pageSize?: unknown; name?: unknown; email?: unknown; phoneNumber?: unknown; districtId?: unknown; sortBy?: unknown; sortOrder?: unknown };
+type ListQuery = { page?: unknown; pageSize?: unknown; name?: unknown; email?: unknown; phoneNumber?: unknown; districtId?: unknown; type?: unknown; sortBy?: unknown; sortOrder?: unknown };
 type RoleOption = { id: string; role: string; roleName: string };
 type UserOptions = {
   role: StaffRole; canCreate: boolean; grantable: string[]; lockedStateId: string | null;
@@ -32,8 +36,11 @@ type ExportFile = { filename: string; contentType: string; body: Buffer };
 const { SUPER_ADMIN_ROLE, STATE_ADMIN_ROLE, STATE_MEMBER_ROLE, DISTRICT_ADMIN_ROLE, DISTRICT_MEMBER_ROLE } = CONSTANT;
 const STATE_ROLES: string[] = [STATE_ADMIN_ROLE, STATE_MEMBER_ROLE];
 const DISTRICT_ROLES: string[] = [DISTRICT_ADMIN_ROLE, DISTRICT_MEMBER_ROLE];
-// The old portal's members and the website's customers are not staff: they never appear in the users list.
-const NON_STAFF_ROLES = ["MEMBER", CONSTANT.CUSTOMER_ROLE];
+// The old portal's members and the website's customers are not staff. Only the super admin sees them in the users list
+// (they belong to no state or district, so state and district staff see staff only).
+const MEMBER_ROLE = "MEMBER";
+const NON_STAFF_ROLES = [MEMBER_ROLE, CONSTANT.CUSTOMER_ROLE];
+const USER_TYPES: UserType[] = ["staff", "customer", "member"];
 
 // Which roles each staff role may create (the old portal's rules, from its API and its forms).
 const CREATABLE_ROLES: Record<StaffRole, string[]> = {
@@ -128,16 +135,33 @@ function searchMatch(query: ListQuery): Record<string, unknown> {
   return match;
 }
 
-/** userRole → user, role, districts and state, limited to the viewer's tenant and to staff. */
-function rowsPipeline(viewer: StaffViewer, scope: Record<string, unknown>, search: Record<string, unknown>): PipelineStage[] {
+/**
+ * userRole → user, role, districts and state. The super admin sees the tenant's staff and members and every website
+ * customer (customers carry no tenant); other staff see only the staff of their tenant. `type` narrows the list.
+ */
+function rowsPipeline(viewer: StaffViewer, scope: Record<string, unknown>, search: Record<string, unknown>, type: UserType | null): PipelineStage[] {
+  const everyone = viewer.role === SUPER_ADMIN_ROLE;
   return [
     { $match: { isActive: true, ...scope } },
     { $lookup: { from: User.collection.name, localField: "userId", foreignField: "_id", as: "u" } },
     { $unwind: "$u" },
-    { $match: { "u.tenantId": viewer.tenantId, "u.isCustomer": { $ne: true }, ...search } },
+    { $match: { ...(everyone ? { $or: [{ "u.tenantId": viewer.tenantId }, { "u.isCustomer": true }] } : { "u.tenantId": viewer.tenantId, "u.isCustomer": { $ne: true } }), ...search } },
     { $lookup: { from: Role.collection.name, localField: "roleId", foreignField: "_id", as: "r" } },
     { $unwind: { path: "$r", preserveNullAndEmptyArrays: true } },
-    { $match: { "r.role": { $nin: NON_STAFF_ROLES } } },
+    ...(everyone ? [] : [{ $match: { "r.role": { $nin: NON_STAFF_ROLES } } }]),
+    { $lookup: { from: Membership.collection.name, localField: "u._id", foreignField: "userId", as: "m" } },
+    {
+      $addFields: {
+        type: {
+          $cond: [
+            { $eq: ["$u.isCustomer", true] },
+            { $cond: [{ $gt: [{ $size: "$m" }, 0] }, "member", "customer"] },
+            { $cond: [{ $eq: ["$r.role", MEMBER_ROLE] }, "member", "staff"] },
+          ],
+        },
+      },
+    },
+    ...(type ? [{ $match: { type } }] : []),
     {
       $addFields: {
         allDistrictIds: { $setUnion: [{ $ifNull: ["$districtIds", []] }, { $cond: [{ $ifNull: ["$districtId", false] }, ["$districtId"], []] }] },
@@ -151,7 +175,9 @@ function rowsPipeline(viewer: StaffViewer, scope: Record<string, unknown>, searc
 }
 
 type RawRow = {
-  u: { _id: Types.ObjectId; firstName?: string; lastName?: string; email?: string; phoneNumber?: string; isActive?: boolean };
+  u: { _id: Types.ObjectId; firstName?: string; lastName?: string; displayName?: string; login?: string; email?: string; phoneNumber?: string; isActive?: boolean };
+  type: UserType;
+  m: { uniqueId?: string }[];
   r?: { role?: string; roleName?: string };
   dl: { _id: Types.ObjectId; districtName?: string }[];
   st: { stateName?: string }[];
@@ -164,7 +190,8 @@ function toRow(raw: RawRow): UserRow {
     id: String(raw.u._id),
     firstName,
     lastName,
-    name: `${firstName} ${lastName}`.trim(),
+    // Website customers often have no first or last name: fall back to their display name or user name.
+    name: `${firstName} ${lastName}`.trim() || raw.u.displayName || raw.u.login || "",
     email: raw.u.email ?? "",
     phoneNumber: raw.u.phoneNumber ?? "",
     role: raw.r?.role ?? "",
@@ -172,6 +199,8 @@ function toRow(raw: RawRow): UserRow {
     isActive: raw.u.isActive !== false,
     stateName: raw.st[0]?.stateName ?? "",
     districts: raw.dl.map((d) => ({ id: String(d._id), name: d.districtName ?? "" })).sort((a, b) => a.name.localeCompare(b.name)),
+    type: raw.type,
+    membershipNumber: raw.m[0]?.uniqueId ?? "",
   };
 }
 
@@ -184,8 +213,9 @@ function sortStage(query: ListQuery): PipelineStage.Sort {
 async function queryRows(viewer: StaffViewer, query: ListQuery, skip: number, limit: number) {
   const districtId = query.districtId ? objectId(query.districtId, "district") : null;
   const scope = await scopeMatch(viewer, districtId);
+  const type = USER_TYPES.find((t) => t === query.type) ?? null;
   const [result] = await UserRole.aggregate<{ items: RawRow[]; total: { n: number }[] }>([
-    ...rowsPipeline(viewer, scope, searchMatch(query)),
+    ...rowsPipeline(viewer, scope, searchMatch(query), type),
     sortStage(query),
     { $facet: { items: [{ $skip: skip }, { $limit: limit }], total: [{ $count: "n" }] } },
   ]);
@@ -378,7 +408,7 @@ export class UserService {
       throw error;
     }
 
-    const [created] = await UserRole.aggregate<RawRow>([...rowsPipeline(viewer, { userId: user._id }, {})]);
+    const [created] = await UserRole.aggregate<RawRow>([...rowsPipeline(viewer, { userId: user._id }, {}, null)]);
     return toRow(created);
   }
 }

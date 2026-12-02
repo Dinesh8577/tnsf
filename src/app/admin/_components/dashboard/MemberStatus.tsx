@@ -29,6 +29,7 @@ export default function MemberStatus({ kind, row }: { kind: "thulir" | "membersh
       message.success(isActive ? "Member activated" : "Member deactivated");
       setIsEditing(false);
       qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      qc.invalidateQueries({ queryKey: ["admin", "memberships"] });
     },
     onError: (e) => { message.error(e.message || "Could not change the status. Please try again."); },
   });

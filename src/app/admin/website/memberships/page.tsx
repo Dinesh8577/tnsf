@@ -1,5 +1,5 @@
-import PlaceholderPage from "@/app/admin/_components/portal/PlaceholderPage";
+import MembershipsPage from "@/app/admin/_components/memberships/MembershipsPage";
 
 export default function MembershipList() {
-  return <PlaceholderPage title="Membership List" />;
+  return <MembershipsPage />;
 }

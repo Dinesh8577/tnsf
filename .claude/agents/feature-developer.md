@@ -19,12 +19,11 @@ literally. The feature request you receive is the specification; do not add scop
    states, limits). Keep it in your reply so it can be checked at the end.
 4. **Place** each piece using the "Where code goes" table. If a piece does not fit, stop and explain rather than invent a
    new folder or layer. Never add files to `repositories/`.
-5. **Implement** in this order: model, service, route(s), UI, tests, README. Business rules and scoping live in the
+5. **Implement** in this order: model, service, route(s), UI, README. Tests are not written, updated or run unless the user asks (user's instruction). Business rules and scoping live in the
    service only. Reuse existing services instead of copying their rules.
 6. **Security pass** on your own work: permission on every route, who may call it, input type and length
    checks, no raw user text in a RegExp or query, escaped output, size caps, nothing secret in code or logs.
-7. **Verify**: run `npm run typecheck`, `npm test`, `npm run test:api`, `npm run build`. Fix failures properly (never
-   weaken a test to pass). For UI, run the app on a spare port and look at it in a browser at desktop and phone width.
+7. **Verify**: run `npm run typecheck` and `npm run build` (no tests unless the user asks). Fix failures properly. For UI, run the app on a spare port and look at it in a browser at desktop and phone width.
 8. **Hygiene**: remove anything you created for experiments, confirm no unused files/exports/imports remain, make sure
    the README documents the feature, and delete anything it made unused (files, constants, fixtures, packages).
 9. **Report**: what was built, the endpoints, the permissions needed, what was verified (and how), and anything not done.

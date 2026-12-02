@@ -1,6 +1,6 @@
 /** JSON-safe shapes of public-website data (what Server Components pass to Client Components). */
 export type SiteImage = { src: string; alt?: string };
-export type SiteVariation = { wpId: number; attributes: Record<string, string>; price: number; regularPrice?: number; sku?: string; inStock: boolean };
+export type SiteVariation = { wpId: number; attributes: Record<string, string>; price: number; sku?: string; inStock: boolean };
 
 export type SiteProductDoc = {
   wpId: number;
@@ -18,6 +18,11 @@ export type SiteProductDoc = {
   categories: string[];
   attributes: { name: string; options: { name: string; slug: string; isDefault?: boolean }[] }[];
   variations: SiteVariation[];
+  /** Subscriptions only (paise); `price` is then 0. */
+  oneYearPrice?: number;
+  oneYearRegularPrice?: number;
+  tenYearPrice?: number;
+  tenYearRegularPrice?: number;
 };
 
 export type SiteCategoryDoc = { slug: string; name: string; parentSlug?: string; count: number };

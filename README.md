@@ -165,9 +165,12 @@ back to its session cookie so tests can keep the `Authorization: Bearer <token>`
   `isSubscription` in the categories API; the category itself cannot be edited or deleted, in the editor or the API)
   has no single price: the form asks for a 1-year price and
   a 10-year price, each with its own regular price (API fields `oneYearPrice`, `oneYearRegularPrice`, `tenYearPrice`,
-  `tenYearRegularPrice`, in rupees). It is stored as a product with two options, "1 Year" (selected by default) and
-  "10 Years", so the product page, cart and checkout price each period like any other option; taken out of
-  Subscriptions it goes back to one price.
+  `tenYearRegularPrice`, in rupees). They are stored on the product itself (paise) with `price` 0, no options, and
+  returned in the editor's product list and the shop's product list (`isSubscription` and the four prices, paise).
+  Taken out of Subscriptions, a product loses them and uses its single price. The shop and checkout do not sell
+  these period prices yet (a price-0 product cannot be bought online).
+  Product names are unique within a category (the same name may be used in another category); the address is made
+  from the name, with -2, -3… added when taken.
   API `/api/cms/products` (GET, POST) and `/api/cms/products/:id` (GET, PUT, DELETE).
 - **Product categories** (`/admin/website/categories`): create, rename, nest under a parent, re-address (products and
   sub-categories follow) and delete empty categories. Product counts on the shop's category list are kept up to date
@@ -215,9 +218,18 @@ panel. The menu runs **Home page**, **Dashboard**, **Website** (All pages, Menu,
 Products, Product categories, Reviews, Media library, and View website, which opens the site in a new tab),
 **Admin** (District List `/admin/website/districts`, Users List `/admin/website/users`), **Subscriptions**
 (Subscription List `/admin/website/subscriptions`, Membership List `/admin/website/memberships`, Thulir Members List
-`/admin/website/thulir`), **Profile** (`/admin/website/profile`) and **Sign out**. Users List and District List are rebuilt (below); the other
+`/admin/website/thulir`), **Profile** (`/admin/website/profile`) and **Sign out**. Users List, District List and Membership List are rebuilt (below); the other
 Admin and Subscriptions pages are placeholders (`_components/portal/PlaceholderPage.tsx`) until each screen is
 rebuilt. Menu entries live in the `NAV` list at the top of `AdminShell.tsx`.
+
+### Membership list
+
+`/admin/website/memberships` (super admin, like the dashboard): every TNSF membership of the tenant, from the old
+portal and from the website's membership form, newest first. Membership number, name, mobile, district, city, source
+(Website, with the account's e-mail, or Old portal), payment, status and joined date; a row opens to show everything
+the member filled in and the same Active / Inactive control as the dashboard. Search by name, mobile or membership
+number; filter by district, status and source; 10 / 20 / 50 per page. API `GET /api/dashboard/memberships`
+(`DashboardService.membershipList`).
 
 ### Users list
 
@@ -225,9 +237,11 @@ The old portal's users list and its create flow (`/admin/website/users`), served
 (`services/userService.ts`) for every staff role of the old portal, checked from the database on each call
 (`middleware/staffAccess.ts`, `requireStaff`).
 
-- **Who sees whom:** super admin, every staff user of the tenant; state admin / state member, users of their state
-  (state users, and district users whose districts are in it); district admin / district member, users of their
-  districts. The old portal's members and the website's customers are never listed.
+- **Who sees whom:** super admin, every staff user and member of the tenant and every website customer, with a
+  **Type** column and filter (Staff, Customer, Member; a customer who sent the membership form is a Member and shows
+  their membership number); state admin / state member, the staff of their state (state users, and district users
+  whose districts are in it); district admin / district member, the staff of their districts. Customers and members
+  belong to no state or district, so only the super admin sees them.
 - **List:** Name, Email, Role, Phone Number, Status, State, District (first district, "+N more" on hover); search by
   name (every word), email and phone; district filter (only the caller's districts); sort by name, email, role or phone;
   5 / 10 / 20 / 50 per page.
@@ -312,10 +326,26 @@ by `DistrictService` (`services/districtService.ts`) for every staff role, check
 
 - `/my-account/` (login / register, then dashboard, `/orders/`, `/downloads/`, `/edit-address/` with
   `/edit-address/billing/`, `/edit-address/shipping/` (new) and `/edit-address/shipping/<id>/`, `/edit-account/`, `/lost-password/`) uses WooCommerce's markup, with the live menu
-  (Dashboard, Orders, Downloads, Addresses, Account details, Wishlist, Log out). The API is
+  (Dashboard, Orders, Downloads, Addresses, Account details, Membership, Wishlist, Log out; Membership is ours, see
+  below). The API is
   `/api/shop/account/{login,register,logout,me,orders,cart,wishlist,lost-password,reset-password}` and
   `PUT /api/shop/account/address/billing`, `/api/shop/account/addresses` (`GET`, `POST`) and `/api/shop/account/addresses/:id` (`PUT`, `DELETE`). Every one serves the website (cookie) and the mobile app (bearer
   token) alike; the catalogue is `/api/shop/{products,products/:slug,categories,home}` for both.
+- **TNSF membership** (`/membership/`, the page on its own and the link to put in the menu; the same screen is My
+  account → Membership, `/my-account/membership/`): the old portal's membership form
+  (`wepapp` `membershipForm.tsx`) in six steps with Next / Previous, bilingual labels, and at the end "Willing to join
+  as a TNSF member" and "I accept the terms and conditions" (both required). Signed out, the page shows Login and
+  Register with **Join TNSF as a member** already ticked: registering then sends the membership too (one request; if
+  the membership details are wrong or the mobile number is taken, no account is made). `/membership/` signed out
+  sends the visitor to `/my-account/?next=membership` (Login, and Register with the option ticked); after logging in
+  or registering they are taken back to `/membership/`. The ordinary register form (`/my-account/`) has the same
+  option, unticked. A member who has already sent the form sees it filled in and may correct it until TNSF activates
+  the membership; after that it is shown read-only. Saved in the old portal's `membership` collection (so the admin
+  dashboard counts it) with the customer's `userId` (one membership per customer, one per mobile number), tenant
+  `T001`, a membership number made from the district code and a running number (as the old portal did), `status: NEW`,
+  `isActive: false` and `paymentStatus: Pending`. The ₹30 fee is **not** collected yet. API: `GET
+  /api/shop/membership/options` (districts and choices, public), `GET` / `PUT /api/shop/account/membership`, and
+  `membership` in `POST /api/shop/account/register`.
 - Saved addresses: checkout starts from the saved billing address. Downloads always shows WooCommerce's empty state (no
   product is downloadable). the hearts on product cards (`woosw-btn`) save products
   to a wishlist (`_hooks/useWishlist.ts`): kept in the browser for visitors, like WPC Smart Wishlist, and on the account once
@@ -436,8 +466,8 @@ Requested on purpose; everything else copies the live site.
   in the theme colour. Both toggle: a second click removes the product from the cart or the wishlist. Quantities are
   changed on the product page or the cart page (products with options open the product page).
 - The product page has the same wishlist heart beside "Add to cart" (toggle, filled when saved).
-- Subscription products (the Subscriptions category) offer "1 Year" and "10 Years" options. When the chosen option has a
-  higher regular price, the product page shows it struck through before the price, as WooCommerce does for a sale.
+- My account has a Membership tab (`/my-account/membership/`), and the register form a "Join TNSF as a member" option
+  that shows the membership form (see "TNSF membership").
 - On the product page the Reviews tab shows the reviews on the left and the review form on the right (stacked on phones).
 - The product-card hearts save a wishlist (the live hearts belong to a wishlist plugin whose page shows a different one).
 

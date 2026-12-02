@@ -42,6 +42,12 @@ const summary = (p: SiteProductDoc) => ({
   image: absolute(p.images?.[0]?.src),
   categories: p.categories ?? [],
   url: absolute(`/product/${p.slug}/`),
+  // Subscriptions (price 0): the 1-year and 10-year prices, in paise; null for other products.
+  isSubscription: typeof p.oneYearPrice === "number",
+  oneYearPrice: p.oneYearPrice ?? null,
+  oneYearRegularPrice: p.oneYearRegularPrice ?? null,
+  tenYearPrice: p.tenYearPrice ?? null,
+  tenYearRegularPrice: p.tenYearRegularPrice ?? null,
 });
 
 const int = (v: string | null, min: number, max: number, fallback: number) => {
@@ -79,7 +85,7 @@ export class CatalogueService {
       images: (p.images ?? []).map((i) => ({ src: absolute(i.src), alt: i.alt ?? "" })),
       descriptionHtml: p.descriptionHtml ?? "",
       attributes: (p.attributes ?? []).map((a) => ({ name: a.name, options: a.options.map((o) => ({ name: o.name, slug: o.slug, isDefault: Boolean(o.isDefault) })) })),
-      variations: (p.variations ?? []).map((v) => ({ id: v.wpId, attributes: v.attributes, price: v.price, regularPrice: v.regularPrice ?? v.price, inStock: v.inStock })),
+      variations: (p.variations ?? []).map((v) => ({ id: v.wpId, attributes: v.attributes, price: v.price, inStock: v.inStock })),
       reviews,
       rating: reviews.length ? Math.round((reviews.reduce((n, r) => n + r.rating, 0) / reviews.length) * 10) / 10 : 0,
     };

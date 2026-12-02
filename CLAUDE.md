@@ -16,7 +16,7 @@ background; this file is the rulebook. **Follow it strictly for every feature.**
    sections, the media library, the banner, menu, footer and notice, the pop-up announcements, the shop's products and product categories, and product-review approval; the signed-in person's own Profile (details, picture, change password);
    plus the dashboard (charts over the old portal's subscriptions, Thulir members and memberships, see README "Admin dashboard")
    and the old portal's side-menu entries (Admin: districts, users; Subscriptions: subscriptions, memberships, Thulir),
-   which are placeholder pages until each is rebuilt on request (Users List and District List are rebuilt: README "Users list", "District list"). Everything is under `/admin`.
+   which are placeholder pages until each is rebuilt on request (Users List, District List and Membership List are rebuilt: README "Users list", "District list", "Membership list"). Everything is under `/admin`.
 3. **The old portal is out of scope.** `tnsf_webapi` and `tnsf_webapp` (members, subscriptions, users and roles, states
    and districts, products, Thulir, a shop-orders screen) were removed on purpose and are to be dealt with
    separately later. Do not rebuild, restore or reference them unless the user asks. The dashboard is the exception: it was rebuilt
@@ -28,6 +28,8 @@ background; this file is the rulebook. **Follow it strictly for every feature.**
    use a bearer token, never cookies (`isAppRequest` in `lib/csrf.ts`); keep endpoints usable both ways.
 5. **Only valid files stay.** Nothing unused is kept: no orphan file, export, constant, asset, script or dependency. Removing
    a feature removes its tests, constants, fixtures and packages in the same change.
+6. **No tests unless asked.** Standing instruction from the user: do not write, update or run tests (`npm test`,
+   `npm run test:api`, `npm run test:e2e`) unless the user asks for it in that request. Existing test files stay as they are.
 
 ## Commands
 
@@ -41,7 +43,8 @@ background; this file is the rulebook. **Follow it strictly for every feature.**
 | Production build | `npm run build` |
 | First-run data / extra editor | `npm run seed` / `npm run create:admin -- <email> <password> [first] [last]` |
 
-A change is **done** only when `typecheck`, `npm test`, `npm run test:api` and `npm run build` all pass.
+A change is **done** when `npm run typecheck` and `npm run build` pass. **Do not write, update or run tests** (`npm test`,
+`npm run test:api`, `npm run test:e2e`) unless the user asks for it in that request; the existing test files stay as they are.
 
 ## Where code goes
 
@@ -101,9 +104,9 @@ service, a component from the API, or the site from the admin (or the reverse).
 4. **Route**: one file per action, nothing but wiring (see the template below).
 5. **UI**: public pages as Server Components calling the service; editor screens as client components under
    `src/app/admin/_components/website/...` with a page file in `src/app/admin/website/...` that only renders the component.
-6. **Tests** in `tests/api/<name>.test.js` (see Testing).
+6. **Tests**: none, unless the user asks (standing requirement 6).
 7. **Docs**: add the endpoint to `src/app/api/utils/openApi.ts` (Swagger at `/docs`); update `README.md` (what it does, the endpoints, any new env or script).
-8. **Verify** with the four commands above, and for UI work look at it in a browser.
+8. **Verify** with `npm run typecheck` and `npm run build`, and for UI work look at it in a browser.
 
 ### Route template (new code)
 
@@ -191,16 +194,6 @@ export const PATCH = handleErrors(async (request: NextRequest, ctx: { params: Pr
 - Comments explain **why** (a rule, a constraint, a trap), not what. Public functions get a one-line doc comment.
 - Do not add a dependency without a clear need; prefer what is installed (antd, jose, joi, mongoose, @tanstack/react-query).
 - Dates are stored as `Date` (UTC) and shown in `en-IN` format. Money is stored in minor units (paise).
-
-## Testing
-
-- Every new or changed endpoint gets Jest tests in `tests/api/<feature>.test.js` that call the real handlers through
-  `tests/api/helpers/request.js`. Cover: signed-out (401), wrong role/permission (403), happy path, validation errors
-  (400), not found (404), and any security rule you relied on (escaping, size caps).
-- Tests must **assert something real**. A test that returns early when data is missing is a bug: create its own data
-  (the seeded data is only the tenant, the roles and the staff users in `tests/api/data.js`).
-- Pure helpers get `node --test` unit tests in `tests/*.test.mjs`.
-- Run the whole suite before finishing, not just the new file.
 
 ## Files and hygiene
 

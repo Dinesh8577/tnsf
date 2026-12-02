@@ -91,10 +91,13 @@ const schemas: Record<string, Schema> = {
     {
       slug: str(), name: str(), type: str(undefined, { enum: ["simple", "variable"] }),
       hasOptions: bool("The buyer picks one option per attribute (see the product's `variations`)."),
-      price: int("Lowest price a buyer can pay, in paise (6000 = ₹60.00)."), regularPrice: int("Paise. Above `price` when the product is on sale."), onSale: bool("Show the regular price struck through and the discount badge."), discountPercent: int("Whole percent off, 0 when not on sale."), inStock: bool(),
+      price: int("Lowest price a buyer can pay, in paise (6000 = ₹60.00). 0 for a subscription: see the period prices."),
+      isSubscription: bool("In the Subscriptions category: sold for 1 year or 10 years at the prices below."),
+      oneYearPrice: nullable(int("Paise; null unless `isSubscription`.")), oneYearRegularPrice: nullable(int("Paise.")),
+      tenYearPrice: nullable(int("Paise; null unless `isSubscription`.")), tenYearRegularPrice: nullable(int("Paise.")), regularPrice: int("Paise. Above `price` when the product is on sale."), onSale: bool("Show the regular price struck through and the discount badge."), discountPercent: int("Whole percent off, 0 when not on sale."), inStock: bool(),
       image: str("Absolute URL, or empty."), categories: arr(str("Category slug.")), url: str("Product page on the website."),
     },
-    ["slug", "name", "type", "hasOptions", "price", "regularPrice", "onSale", "discountPercent", "inStock", "image", "categories", "url"]
+    ["slug", "name", "type", "hasOptions", "price", "regularPrice", "onSale", "discountPercent", "inStock", "image", "categories", "url", "isSubscription"]
   ),
   Review: obj({ id: str(), rating: int(undefined, { minimum: 1, maximum: 5 }), text: str(), authorName: str(), date: str(undefined, { format: "date-time" }) }, ["id", "rating", "text", "authorName", "date"]),
   Product: {
@@ -108,7 +111,7 @@ const schemas: Record<string, Schema> = {
         variations: arr(obj({
           id: int(),
           attributes: { type: "object", additionalProperties: { type: "string" }, description: "Attribute `name` → option `slug`." },
-          price: int("Paise."), regularPrice: int("Paise. Above `price` when the option is on sale."), inStock: bool(),
+          price: int("Paise."), inStock: bool(),
         })),
         reviews: arr(ref("Review")),
         rating: { type: "number", description: "Average of the approved reviews, 0 when none." },
@@ -131,13 +134,40 @@ const schemas: Record<string, Schema> = {
   ),
   AdminProduct: obj({
     id: str(), slug: str(), name: str(), type: str(undefined, { enum: ["simple", "variable"] }), sku: str(),
-    price: { type: "number", description: "Rupees (the 1-year price for a subscription)." }, regularPrice: { type: "number", description: "Rupees." },
-    inStock: bool(), isActive: bool(), image: str(), categories: arr(str()), options: int("Number of options; 2 for a subscription."),
+    price: { type: "number", description: "Rupees (0 for a subscription)." }, regularPrice: { type: "number", description: "Rupees." },
+    inStock: bool(), isActive: bool(), image: str(), categories: arr(str()), options: int("Number of options."),
     isSubscription: bool("Priced per period: 1 year and 10 years."),
     oneYearPrice: nullable({ type: "number", description: "Rupees; null unless `isSubscription`." }), oneYearRegularPrice: nullable({ type: "number" }),
     tenYearPrice: nullable({ type: "number", description: "Rupees; null unless `isSubscription`." }), tenYearRegularPrice: nullable({ type: "number" }),
     updatedAt: str(undefined, { format: "date-time" }),
     images: { ...arr(str()), description: "Only on GET /api/cms/products/{id} and after a save." }, shortDescriptionHtml: str(), descriptionHtml: str(),
+  }),
+  MembershipInput: obj(
+    {
+      mobileNumber: str("10 digits, or a landline as `044 XXXXXXXX`. One membership per number."),
+      name: str("Letters only.", { maxLength: 120 }),
+      district: str("One of `districts` from GET /api/shop/membership/options."),
+      city: str("Letters only.", { maxLength: 120 }),
+      age: int(undefined, { minimum: 1, maximum: 100 }),
+      guardianName: str("Optional. Letters only."),
+      occupation: str("A `value` from `occupations`."),
+      workLocation: str(undefined, { maxLength: 200 }),
+      residentialAddress: str(undefined, { maxLength: 500 }),
+      state: str("Letters only."),
+      pinCode: str("6 digits."),
+      interestedArea: str("Optional: a `value` from `interests`."),
+      participation: str("Optional: a `value` from `participations`."),
+      willingToJoin: { type: "boolean", enum: [true], description: "Must be true." },
+      acceptTerms: { type: "boolean", enum: [true], description: "Must be true: the member accepts the terms and conditions." },
+    },
+    ["mobileNumber", "name", "district", "city", "age", "occupation", "workLocation", "residentialAddress", "state", "pinCode", "willingToJoin", "acceptTerms"]
+  ),
+  Membership: obj({
+    id: str(), uniqueId: str("Membership number: the district code and a running number."),
+    mobileNumber: str(), name: str(), district: str(), city: str(), age: int(), guardianName: str(), occupation: str(), workLocation: str(),
+    residentialAddress: str(), state: str(), pinCode: str(), interestedArea: str(), participation: str(),
+    isActive: bool("Set by TNSF staff."), paymentStatus: str("`Pending` until paid."), canEdit: bool("False once active: the details are then fixed."),
+    createdAt: str(undefined, { format: "date-time" }),
   }),
   Wishlist: obj({ signedIn: bool(), items: arr(ref("ProductSummary")) }, ["signedIn", "items"]),
   Cart: obj(
@@ -252,9 +282,9 @@ export const OPENAPI = {
     },
     "/api/shop/account/register": {
       post: op("Customer account", "Create an account", {
-        description: "Creates the account (a user with the CUSTOMER role) and signs it in: a bearer token for the app, the session cookie for the browser. One e-mail is one user, so an address already used by a customer or a staff member answers 409. 5 tries per address per hour.",
-        requestBody: body(obj({ email: str(undefined, { format: "email" }), username: str("3–60 letters, numbers, dots, dashes, underscores. Made from the e-mail when left out."), password: str(undefined, { minLength: 8, maxLength: 128 }) }, ["email", "password"])),
-        responses: { 201: ok(ref("CustomerSession"), "Account created (the browser gets only `customer`)"), 400: E400, 409: err("The e-mail or user name is already registered."), 429: E429 },
+        description: "Creates the account (a user with the CUSTOMER role) and signs it in: a bearer token for the app, the session cookie for the browser. One e-mail is one user, so an address already used by a customer or a staff member answers 409. 5 tries per address per hour. With `membership` (\"Join TNSF as a member\") the membership details are checked first and saved as the new customer's membership; if they are wrong (400) or the mobile number is taken (409), no account is made.",
+        requestBody: body(obj({ email: str(undefined, { format: "email" }), username: str("3–60 letters, numbers, dots, dashes, underscores. Made from the e-mail when left out."), password: str(undefined, { minLength: 8, maxLength: 128 }), membership: nullable(ref("MembershipInput")) }, ["email", "password"])),
+        responses: { 201: ok(ref("CustomerSession"), "Account created (the browser gets only `customer`)"), 400: E400, 409: err("The e-mail, user name or membership mobile number is already registered."), 429: E429 },
       }),
     },
     "/api/mobile/v1/auth/staff/login": {
@@ -281,6 +311,12 @@ export const OPENAPI = {
     },
     "/api/shop/home": {
       get: op("Shop", "Home content", { description: "The banner slides, the scrolling notice and the announcement showing now.", responses: { 200: ok(ref("Home")) } }),
+    },
+    "/api/shop/membership/options": {
+      get: op("Shop", "Membership form choices", {
+        description: "The tenant's active districts and the fixed choices (occupation, area of interest, TNSF events), each `{ value, label }` with a Tamil label. No sign-in: the register form shows it.",
+        responses: { 200: ok(obj({ districts: arr(str()), occupations: arr(obj({ value: str(), label: str() })), interests: arr(obj({ value: str(), label: str() })), participations: arr(obj({ value: str(), label: str() })) })) },
+      }),
     },
     "/api/shop/categories": {
       get: op("Shop", "Product categories", { responses: { 200: ok(arr(ref("Category"))) } }),
@@ -362,6 +398,15 @@ export const OPENAPI = {
     },
     "/api/shop/account/orders": {
       get: op("Customer account", "The customer's orders", { description: "Newest first, at most 100: the orders of this customer's user id, and orders placed with their e-mail address.", security: CUSTOMER, responses: { 200: ok(obj({ orders: arr(ref("Order")) })), 401: E401 } }),
+    },
+    "/api/shop/account/membership": {
+      get: op("Customer account", "My TNSF membership", { security: CUSTOMER, responses: { 200: ok(obj({ membership: nullable(ref("Membership")) })), 401: E401 } }),
+      put: op("Customer account", "Send or correct my membership details", {
+        description: "Creates the customer's membership (201, numbered per district, payment `Pending`) or updates it (200). Refused (409) once TNSF has activated it, or when another membership uses the mobile number.",
+        security: CUSTOMER,
+        requestBody: body(ref("MembershipInput")),
+        responses: { 200: ok(obj({ membership: ref("Membership") })), 201: ok(obj({ membership: ref("Membership") })), 400: E400, 401: E401, 409: E409 },
+      }),
     },
     "/api/shop/account/address/{type}": {
       put: op("Customer account", "Save the billing address", {
@@ -468,6 +513,18 @@ export const OPENAPI = {
         responses: { 200: ok(obj({})), 400: E400, 401: E401, 403: E403, 404: E404 },
       }),
     },
+    "/api/dashboard/memberships": {
+      get: op("Dashboard", "Membership List", {
+        description: "Super admin with view access: the tenant's memberships (old portal and website), newest first. Website members carry `accountEmail`, the e-mail of the account that sent the form.",
+        security: STAFF,
+        parameters: [
+          query("q", { type: "string" }, "Part of the name, mobile number or membership number."), query("district", { type: "string" }, "District id (from /api/dashboard/districts)."),
+          query("status", { type: "string", enum: ["active", "inactive"] }, "Only these."), query("source", { type: "string", enum: ["website", "portal"] }, "Website members (linked to an account) or old-portal ones."),
+          query("page", { type: "integer", minimum: 1 }, "Page number."), query("pageSize", { type: "integer", enum: [10, 20, 50] }, "Rows per page (default 10)."),
+        ],
+        responses: { 200: ok(obj({ items: arr(obj({ id: str(), uniqueId: str(), name: str(), mobileNumber: str(), district: str(), city: str(), age: nullable(int()), occupation: str(), state: str(), isActive: bool(), paymentStatus: str(), source: str(undefined, { enum: ["website", "portal"] }), accountEmail: str(), createdAt: nullable(str(undefined, { format: "date-time" })) })), total: int(), page: int(), pageSize: int() })), 400: E400, 401: E401, 403: E403, 404: E404 },
+      }),
+    },
     "/api/dashboard/memberships/{id}": {
       patch: op("Dashboard", "Activate or deactivate a TNSF member", {
         description: "As for a Thulir member.",
@@ -478,15 +535,15 @@ export const OPENAPI = {
     },
     "/api/users": {
       get: op("Users", "The staff users the caller looks after", {
-        description: "View access. Super admin: every staff user of the tenant; state staff: their state; district staff: their districts. Members and customers are never listed.",
+        description: "View access. Super admin: every staff user and member of the tenant and every website customer (`type`: staff, customer, member; a customer who sent the membership form is a member, with `membershipNumber`); state staff: the staff of their state; district staff: the staff of their districts.",
         security: STAFF,
         parameters: [
           query("page", { type: "integer", minimum: 1 }, "Page number."), query("pageSize", { type: "integer", enum: [5, 10, 20, 50] }, "Rows per page (default 10)."),
           query("name", { type: "string" }, "Every word must be in the first or last name."), query("email", { type: "string" }, "Part of the email."),
-          query("phoneNumber", { type: "string" }, "Part of the phone number."), query("districtId", { type: "string" }, "One of the caller's districts (from /api/users/options)."),
+          query("phoneNumber", { type: "string" }, "Part of the phone number."), query("districtId", { type: "string" }, "One of the caller's districts (from /api/users/options)."), query("type", { type: "string", enum: ["staff", "customer", "member"] }, "Super admin: only these."),
           query("sortBy", { type: "string", enum: ["name", "email", "roleName", "phoneNumber"] }, "Default name."), query("sortOrder", { type: "string", enum: ["asc", "desc"] }, "Default asc."),
         ],
-        responses: { 200: ok(obj({ items: arr(obj({ id: str(), firstName: str(), lastName: str(), name: str(), email: str(), phoneNumber: str(), role: str(), roleName: str(), isActive: bool(), stateName: str(), districts: arr(obj({ id: str(), name: str() })) })), total: int(), page: int(), pageSize: int() })), 400: E400, 401: E401, 403: E403, 404: E404 },
+        responses: { 200: ok(obj({ items: arr(obj({ id: str(), firstName: str(), lastName: str(), name: str(), email: str(), phoneNumber: str(), role: str(), roleName: str(), isActive: bool(), stateName: str(), districts: arr(obj({ id: str(), name: str() })), type: str(undefined, { enum: ["staff", "customer", "member"] }), membershipNumber: str() })), total: int(), page: int(), pageSize: int() })), 400: E400, 401: E401, 403: E403, 404: E404 },
       }),
       post: op("Users", "Create a state or district user", {
         description: "Create access. Super admin and state admin may create every staff role; state member: state member and district roles; district admin: district roles; district member: district members. State staff stay in their state, district staff in their districts, and nobody grants a permission they lack. View and common_access are always given.",
@@ -574,7 +631,7 @@ export const OPENAPI = {
       }),
       post: op("Admin", "Create a product", {
         description:
-          "Prices are in rupees here (stored in paise). At least one existing category is required. A product in the Subscriptions category (`isSubscription` in GET /api/cms/categories) is sold as a 1-year or a 10-year subscription: send `oneYearPrice` and `tenYearPrice` (required) with their optional regular prices instead of `price`. It is stored with two options, “1 Year” and “10 Years”, which the shop, cart and checkout price separately.",
+          "Prices are in rupees here (stored in paise). At least one existing category is required. A product's name must be unique within each of its categories (409); the address is made from the name, with -2, -3… added when taken. A product in the Subscriptions category (`isSubscription` in GET /api/cms/categories) is sold for 1 year or 10 years: send `oneYearPrice` and `tenYearPrice` (required) with their optional regular prices; they are stored on the product as they are and its `price` is 0.",
         security: STAFF,
         requestBody: body(ref("ProductInput")),
         responses: { 201: ok(ref("AdminProduct")), 400: E400, 401: E401, 403: E403, 409: E409 },
@@ -583,7 +640,7 @@ export const OPENAPI = {
     "/api/cms/products/{id}": {
       get: op("Admin", "One product", { security: STAFF, parameters: [path("id", "Product id.")], responses: { 200: ok(ref("AdminProduct")), 401: E401, 403: E403, 404: E404 } }),
       put: op("Admin", "Update a product", {
-        description: "Same body as POST. A product in Subscriptions takes `oneYearPrice` / `tenYearPrice` (and regular prices); taken out of Subscriptions it goes back to one `price`. Any other product with options keeps its per-option prices.",
+        description: "Same body as POST, same name rule. A product in Subscriptions takes `oneYearPrice` / `tenYearPrice` (and regular prices) with `price` 0; taken out of Subscriptions it loses them and uses `price`. Any other product with options keeps its per-option prices.",
         security: STAFF,
         parameters: [path("id", "Product id.")],
         requestBody: body(ref("ProductInput")),

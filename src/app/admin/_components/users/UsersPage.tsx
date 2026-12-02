@@ -40,6 +40,15 @@ const COLUMNS: TableColumnsType<UserRow> = [
   { title: "Name", dataIndex: "name", key: "name", sorter: true },
   { title: "Email", dataIndex: "email", key: "email", sorter: true },
   { title: "Role", dataIndex: "roleName", key: "roleName", sorter: true },
+  {
+    title: "Type", key: "type",
+    render: (_, r) => (
+      <>
+        <Tag color={r.type === "staff" ? "purple" : r.type === "member" ? "green" : "blue"}>{r.type === "staff" ? "Staff" : r.type === "member" ? "Member" : "Customer"}</Tag>
+        {r.membershipNumber && <div style={{ fontSize: 12, color: "#666" }}>{r.membershipNumber}</div>}
+      </>
+    ),
+  },
   { title: "Phone Number", dataIndex: "phoneNumber", key: "phoneNumber", sorter: true },
   { title: "Status", key: "status", render: (_, r) => <Tag color={r.isActive ? "green" : "default"}>{r.isActive ? "Active" : "Inactive"}</Tag> },
   { title: "State", key: "state", render: (_, r) => r.stateName || "No data" },
@@ -71,10 +80,11 @@ export default function UsersPage() {
   const [sort, setSort] = useState<{ sortBy?: SortBy; sortOrder?: "asc" | "desc" }>({});
   const [search, setSearch] = useState({ name: "", email: "", phoneNumber: "" });
   const [districtId, setDistrictId] = useState<string | undefined>();
+  const [type, setType] = useState<string | undefined>();
   const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
   const debounced = useDebouncedValue(search);
 
-  const filters = { ...debounced, districtId, ...sort };
+  const filters = { ...debounced, districtId, type, ...sort };
   const list = useAdminList<UsersPageData>("users", "/api/users", { ...filters, page, pageSize });
   const options = useQuery({ queryKey: USER_OPTIONS_KEY, queryFn: ({ signal }) => api<UserOptions>("GET", "/api/users/options", undefined, signal), staleTime: 60_000 });
 
@@ -146,6 +156,16 @@ export default function UsersPage() {
             loading={options.isPending} options={options.data?.districts.map((d) => ({ value: d.id, label: d.name }))}
           />
         </div>
+        {options.data?.role === "SUPER_ADMIN" && (
+          <div>
+            <label htmlFor="users-type">Type</label>
+            <Select
+              id="users-type" allowClear placeholder="Staff, customers and members" style={{ width: "100%" }}
+              value={type} onChange={(v) => { setType(v); setPage(1); }}
+              options={[{ value: "staff", label: "Staff" }, { value: "customer", label: "Customers" }, { value: "member", label: "Members" }]}
+            />
+          </div>
+        )}
       </div>
 
       {list.error ? (
@@ -154,7 +174,7 @@ export default function UsersPage() {
         <Table<UserRow>
           rowKey="id" columns={COLUMNS} dataSource={list.data?.items ?? []} loading={list.isFetching} onChange={onTableChange}
           scroll={{ x: "max-content" }} showSorterTooltip={{ target: "sorter-icon" }}
-          locale={{ emptyText: Object.values(debounced).some(Boolean) || districtId ? "No users match these filters. Clear a filter to see more." : "No users yet." }}
+          locale={{ emptyText: Object.values(debounced).some(Boolean) || districtId || type ? "No users match these filters. Clear a filter to see more." : "No users yet." }}
           pagination={{ current: page, pageSize, total, showSizeChanger: true, pageSizeOptions: [5, 10, 20, 50] }}
         />
       )}

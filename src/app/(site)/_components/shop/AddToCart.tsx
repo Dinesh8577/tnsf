@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { addToCart } from "@/app/(site)/_hooks/useCart";
 import type { SiteProductDoc } from "@/types/site";
 import { lowestPrice } from "@/app/(site)/_lib/formatPrice";
-import { OfferPrice, Price } from "../shared/ProductCard";
+import { Price } from "../shared/ProductCard";
 import WishlistButton from "./WishlistButton";
 
 /**
@@ -117,7 +117,7 @@ export default function AddToCart({ product }: { product: SiteProductDoc }) {
       )}
       <div className="single_variation_wrap">
         <div className="woocommerce-variation single_variation" role="alert" aria-relevant="additions">
-          {variation && <div className="woocommerce-variation-price"><span className="price">{variation.regularPrice && variation.regularPrice > variation.price ? <OfferPrice regular={variation.regularPrice} minor={variation.price} /> : <Price minor={variation.price} />}</span></div>}
+          {variation && <div className="woocommerce-variation-price"><span className="price"><Price minor={variation.price} /></span></div>}
         </div>
         <div className="woocommerce-variation-add-to-cart product-row variations_button">
           <div>

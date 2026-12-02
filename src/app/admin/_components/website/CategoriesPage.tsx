@@ -113,7 +113,7 @@ export default function CategoriesPage() {
                       cancelText="Keep it"
                       onConfirm={() => remove.mutate(r.id)}
                     >
-                      <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.name}”`} loading={remove.isPending && remove.variables === r.id} />
+                      <Button danger icon={<DeleteOutlined />} aria-label={`Delete “${r.name}”`} disabled={remove.isPending && remove.variables === r.id} />
                     </Popconfirm>
                   </Space>
                 ),

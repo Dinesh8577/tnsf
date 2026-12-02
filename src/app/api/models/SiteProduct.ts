@@ -7,8 +7,6 @@ export interface ISiteVariation {
   attributes: Record<string, string>;
   /** Minor units (paise), as WooCommerce stores them. */
   price: number;
-  /** Minor units. Above `price` when the option is on sale; missing means the same as `price`. */
-  regularPrice?: number;
   sku?: string;
   inStock: boolean;
 }
@@ -33,6 +31,11 @@ export interface ISiteProduct extends Document {
   attributes: { name: string; options: { name: string; slug: string; isDefault?: boolean }[] }[];
   variations: ISiteVariation[];
   isActive: boolean;
+  /** Subscriptions category only (paise): sold for 1 year or 10 years; `price` is then 0. Missing on other products. */
+  oneYearPrice?: number;
+  oneYearRegularPrice?: number;
+  tenYearPrice?: number;
+  tenYearRegularPrice?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,7 +46,6 @@ const VariationSchema = new Schema<ISiteVariation>(
     menuOrder: { type: Number, default: 0 },
     attributes: { type: Map, of: String },
     price: Number,
-    regularPrice: Number,
     sku: String,
     inStock: { type: Boolean, default: true },
   },
@@ -68,11 +70,17 @@ const SiteProductSchema = new Schema<ISiteProduct>(
     attributes: [{ _id: false, name: String, options: [{ _id: false, name: String, slug: String, isDefault: Boolean }] }],
     variations: [VariationSchema],
     isActive: { type: Boolean, default: true, index: true },
+    oneYearPrice: Number,
+    oneYearRegularPrice: Number,
+    tenYearPrice: Number,
+    tenYearRegularPrice: Number,
   },
   { timestamps: true }
 );
 SiteProductSchema.index({ name: "text" });
 
-const SiteProduct: Model<ISiteProduct> =
-  mongoose.models.SiteProduct || mongoose.model<ISiteProduct>("SiteProduct", SiteProductSchema, "site_products");
+// A dev server keeps models between reloads; a model built from an older schema silently drops new fields (such as the
+// subscription prices) on save. Rebuild it whenever this file is loaded again.
+if (mongoose.models.SiteProduct) mongoose.deleteModel("SiteProduct");
+const SiteProduct: Model<ISiteProduct> = mongoose.model<ISiteProduct>("SiteProduct", SiteProductSchema, "site_products");
 export default SiteProduct;
